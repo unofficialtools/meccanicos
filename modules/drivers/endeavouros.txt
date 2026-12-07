@@ -1,5 +1,5 @@
 #@ upstream: endeavouros-team/EndeavourOS-ISO packages.x86_64
-#@ commit: 0bbb1280ccd373262561453d85201f2707483990 (2026-11-04)
+#@ commit: 1a864d4fd479d7747df991990da75941380139d3 (2026-12-06)
 #@ MeccanicOS's answer to each package: map.toml. Refresh: ./start drivers-check --update
 # BASE
 
@@ -204,8 +204,6 @@ grsync
 hardinfo2
 partitionmanager
 hdparm
-wl-clipboard
-xclip
 
 # DESKTOP
 

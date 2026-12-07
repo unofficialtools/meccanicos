@@ -387,11 +387,6 @@ by = ["package:inxi", "package:hwinfo"]
 by = ["package:gparted"]
 [hdparm]
 by = ["package:hdparm"]
-[wl-clipboard]
-by = ["package:xclip"]
-note = "the desktop is X11"
-[xclip]
-by = ["package:xclip"]
 
 # ------------------------------------------------------------- DESKTOP
 # EndeavourOS's live ISO runs KDE Plasma; MeccanicOS's desktop is Xfce
