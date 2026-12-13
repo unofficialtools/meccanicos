@@ -12,11 +12,11 @@
 { pkgs, ... }:
 let
   version = "3.13.18";
-  release = "20261201";
+  release = "20261211";
   python = pkgs.runCommand "python-standalone-${version}" {
     src = pkgs.fetchurl {
       url = "https://github.com/astral-sh/python-build-standalone/releases/download/${release}/cpython-${version}%2B${release}-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz";
-      hash = "sha256-a5o8oVvRoUYT2JrTdNe9LgIOelrH3yrQFZ/RDYYFoYI=";
+      hash = "sha256-YRqpIkqiiI9yy1YeaJOKFv1v3++Sorva7kOa31S2Hco=";
     };
   } ''
     # runCommand skips the fixup phase, so the binaries stay untouched
