@@ -118,6 +118,23 @@
   dialog img { max-width: 96vw; max-height: 88vh; display: block; border-radius: 8px; }
   dialog p { color: var(--text); text-align: center; font: 15px var(--mono); margin: 10px 0 0; }
 
+  /* "Post-quantum ready": a sticker on the logo's top right (README, "Post-quantum ready"). */
+  .brand { position: relative; }
+  .pq-sticker {
+    position: absolute; top: 6px; left: calc(50% + clamp(60px, 11vw, 84px) + 22px); z-index: 1;
+    display: inline-flex; align-items: center; gap: 12px; padding: 10px 18px 10px 12px;
+    border: 2px solid var(--orange); border-radius: 12px; background: var(--panel); color: var(--text);
+    transform: rotate(6deg); box-shadow: 0 6px 22px rgba(255, 175, 0, .12); transition: transform .12s, box-shadow .12s;
+  }
+  .pq-sticker:hover, .pq-sticker:focus-visible { text-decoration: none; transform: rotate(0deg) scale(1.04); box-shadow: 0 8px 26px rgba(255, 175, 0, .25); outline: none; }
+  .pq-sticker svg { width: 34px; height: 34px; flex: none; }
+  .pq-sticker span { display: flex; flex-direction: column; text-align: left; line-height: 1.15; }
+  .pq-sticker b { font: 600 15px var(--mono); letter-spacing: .14em; color: var(--orange); }
+  .pq-sticker small { font-size: 12.5px; color: var(--dim); letter-spacing: .02em; }
+
+  @media (max-width: 860px) { /* no room beside the logo: under it */
+    .pq-sticker { position: static; margin: 0 auto 22px; transform: rotate(-2deg); }
+  }
   @media (max-width: 640px) {
     header.hero { padding: 56px 0 40px; }
     .buttons { grid-template-columns: 1fr; }
@@ -129,7 +146,14 @@
 
 <header class="hero">
   <div class="wrap">
-    <h1><img class="logo" src="mark.png" width="168" height="168" alt=""><span class="name">MECCANICOS</span></h1>
+    <div class="brand">
+      <h1><img class="logo" src="mark.png" width="168" height="168" alt=""><span class="name">MECCANICOS</span></h1>
+      <a class="pq-sticker" href="https://github.com/unofficialtools/meccanicos#post-quantum-ready"
+         title="Disks with 256-bit AES, SSH with ML-KEM: what is and isn't covered">
+        <svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 2 L30 7 V17 C30 25 24 30 17 32 C10 30 4 25 4 17 V7 Z" fill="#ffaf00" stroke="#d7af87" stroke-width="1.2" stroke-linejoin="round"/><g stroke="#1c1c1c" stroke-width="1.4" stroke-linecap="round"><line x1="11" y1="11" x2="23" y2="11"/><line x1="11" y1="17" x2="23" y2="17"/><line x1="11" y1="23" x2="23" y2="23"/><line x1="11" y1="11" x2="11" y2="23"/><line x1="17" y1="11" x2="17" y2="23"/><line x1="23" y1="11" x2="23" y2="23"/><line x1="11" y1="11" x2="23" y2="23"/></g><g fill="#1c1c1c"><circle cx="11" cy="11" r="1.9"/><circle cx="17" cy="11" r="1.9"/><circle cx="23" cy="11" r="1.9"/><circle cx="11" cy="17" r="1.9"/><circle cx="17" cy="17" r="1.9"/><circle cx="23" cy="17" r="1.9"/><circle cx="11" cy="23" r="1.9"/><circle cx="17" cy="23" r="1.9"/><circle cx="23" cy="23" r="1.9"/></g></svg>
+        <span><b>POST-QUANTUM READY</b><small>AES-256 disks · ML-KEM SSH</small></span>
+      </a>
+    </div>
     <p class="tagline">Your computer. In your pocket.
       Fast, uncluttered, secure, shell first, keyboard driven, encrypted filesystem, sane custom tools.</p>
     <nav class="buttons" aria-label="Get MeccanicOS">
@@ -209,6 +233,7 @@ chmod +x mos-usb-linux-x86_64
     <div class="card"><h3>Command bar</h3><p>Type part of an app name, a website, a command, a path (<code translate="no">~/Documents</code> opens it in yazi) or <code translate="no">!command</code> to run it in a new shell. <code translate="no">?question</code> asks the AI.</p></div>
     <div class="card"><h3>Live, persistent or installed</h3><p>Run from USB with nothing kept, keep your home encrypted on the stick, or install to the disk from one page. <a href="https://github.com/unofficialtools/meccanicos#what-survives-a-restart">What survives a restart</a>.</p></div>
     <div class="card"><h3>Encrypted vaults</h3><p>LUKS2 vaults in the stick's free space, and on Ventoy sticks as files next to the ISO.</p></div>
+    <div class="card"><h3>Post-quantum ready</h3><p>Disks and vaults with 256-bit AES; SSH agrees keys only with ML-KEM hybrids, so what is recorded or stolen today can't be opened later with a quantum computer. <code translate="no">mos-doctor pq</code> checks it. <a href="https://github.com/unofficialtools/meccanicos#post-quantum-ready">What is covered →</a></p></div>
     <div class="card"><h3>Open anything</h3><p><code translate="no">open FILE</code> works like on a Mac, and the same rules apply in the shell, yazi, mc, fzf and on a double-click.</p></div>
     <div class="card"><h3>Apps on demand</h3><p>With a network: search nixpkgs' 120,000 packages, try an app without installing it, or give one folder its own tools with direnv.</p></div>
     <div class="card"><h3>AI chat, your choice</h3><p>Local AI after a one-time model download (Qwen3 through Ollama, ~2.5 GB; then offline, and nothing leaves the computer), or Claude, ChatGPT or Grok with your API key (your questions go to that company).</p></div>
@@ -261,7 +286,7 @@ const TOOLS = [
     ["mos-ai-setup", "Which AI is set up, whether your questions leave the computer, the local models and their size; add or remove one.", "mos-ai-setup status"],
   ]],
   ["Keep it working", [
-    ["mos-doctor", "Finds and fixes problems with Wi-Fi, Bluetooth, sound, the screen and disk space; asks before each fix. Shows which graphics driver is in use.", "mos-doctor"],
+    ["mos-doctor", "Finds and fixes problems with Wi-Fi, Bluetooth, sound, the screen and disk space; asks before each fix. Shows which graphics driver is in use. \"mos-doctor pq\" checks the post-quantum settings.", "mos-doctor"],
     ["mos-config", "Common settings in one place, including Wi-Fi, network sign-in pages and VPNs; exports them to another computer.", "mos-config network"],
     ["mos-updates", "Updates in one place: the system and your apps, what would change, and how to go back to the previous system.", "mos-updates"],
     ["mos-about", "System Info: this computer and MeccanicOS: build, kernel, CPU, graphics driver, memory, disks.", "mos-about"],

@@ -1,14 +1,9 @@
 # Roadmap
 
 ## Next
-- [ ] **"Post-quantum ready" on meccanicos.com at the next release.** The sticker under the hero
-      and the "Post-quantum ready" card were published with bb5d38d, then taken off the site
-      until a release carries what they describe (ML-KEM-only SSH, Tang needing a TPM,
-      `mos-doctor pq`): the download is still the release before. After `./start release`
-      has moved `latest`, put them back with
-      `git show bb5d38d -- www/index.html | git apply` and push (the web page workflow
-      publishes it). Before releasing, run what bb5d38d did not: the ISO build, the VM tests
-      (`nix flake check`, the fleet test) and one organization install with Tang.
+- [x] **"Post-quantum ready" on meccanicos.com** with release v2026-12-13 (sticker and card).
+- [ ] **Test an organization install with Tang** on real hardware: v2026-12-13 passed the ISO
+      build and the VM tests, but Tang + TPM (sss t=2) has not run outside a VM.
 - [x] **Ventoy support:** vaults and the persistent home as files in `meccanicos/` on
       the Ventoy partition, mounted through a device-mapper view of the partition
       (no `VTOY_LINUX_REMOUNT`); `usb-vault stick`; VM test (`checks.ventoy`).
