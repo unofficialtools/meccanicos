@@ -558,6 +558,8 @@ SH
 )
 
 # (Spliced by hand, not ${remote/@MODULE@/$module}: there `&` would mean the match.)
+# $mode expands here on purpose: it is one of switch, --dry-run, --remove (checked above).
+# shellcheck disable=SC2029
 {
   printf '%s' "${remote%%@MODULE@*}"
   printf '%s' "$module"
