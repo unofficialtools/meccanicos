@@ -21,6 +21,7 @@ and a one-page installer.
 - **One look, boot to desktop** — brushed graphite, off-white and the logo's amber: the same brushed metal on the wallpaper, boot menu and login screen, icons drawn to match, a top bar of instrument readouts, notifications and terminal tools that all read as MeccanicOS.
 - **Broad hardware support** — a large collection of drivers and firmware, all of it freely redistributable (see [Licensing](#10-licensing)): Mesa/Vulkan, Intel/AMD video acceleration, PipeWire, Bluetooth, printers and scanners, and NVIDIA's driver picked automatically.
 - **Convenient defaults, stated plainly** — passwordless `sudo` (live and installed), and on an installed system an SSH server (off until you turn it on; keys only). Both can be changed; see [Security](#security-what-is-protected-and-what-is-not).
+- **Post-quantum ready** — disks and vaults use 256-bit AES, and SSH agrees keys only with ML-KEM (post-quantum) hybrids: what is recorded or stolen today can't be opened later with a quantum computer. See [what is and isn't covered](#post-quantum-ready).
 - **Reproducible** — the whole system is one Nix flake; `flake.lock` pins every package.
 
 <p align="center">
@@ -655,7 +656,7 @@ the lookups are encrypted, DNS over TLS, wherever the network lets port 853 thro
 | Your data at rest | not written anywhere (memory only) | encrypted (LUKS2, argon2id) | whole disk encrypted (LUKS2), incl. swap/hibernation |
 | Login password | none (set one with `live.passwd=` in the boot menu) | the home's password at start-up | yours |
 | `sudo` | no password | no password | **no password** (convenience: anyone at your unlocked session is root) |
-| SSH server | off | off | off; `mos-config set security.ssh on` turns it on, **keys only** (no passwords) |
+| SSH server | off | off | off; `mos-config set security.ssh on` turns it on, **keys only** (no passwords), post-quantum key exchanges only (see [Post-quantum ready](#post-quantum-ready)) |
 
 The trade-offs are deliberate: a single-user workstation where the disk
 password and the screen lock are the barriers. If others use your computer
@@ -720,6 +721,27 @@ Left out on purpose, as they break things: kernel lockdown (hibernation and
 unsigned drivers such as NVIDIA's), debugfs=off (hardware tools), a hardened memory allocator (Brave, VSCodium), the hardened kernel and
 no user namespaces (Brave's sandbox, podman). `meccanicos.hardening.enable = false;`
 in the configuration turns all of the above off.
+
+### Post-quantum ready
+
+A future quantum computer could break today's public-key cryptography (elliptic curves, RSA),
+and anything recorded or kept now could be opened then ("harvest now, decrypt later").
+Symmetric encryption with 256-bit keys stays safe. Where MeccanicOS stands:
+
+| What | How | Post-quantum? |
+|---|---|---|
+| Disk, persistent home, vaults | LUKS2, AES-256 (XTS, 512-bit key), argon2id | **yes** |
+| Unlock with a TPM or a FIDO2 key | the key is wrapped by the chip or the security key (symmetric) | **yes** |
+| SSH server, remote unlock at boot (port 2222), fleet server | only `mlkem768x25519-sha256` and `sntrup761x25519` hybrids | **yes**: clients older than OpenSSH 9.0 (2022) can't connect; `mos-config set security.ssh_pq_only off` lets them |
+| Fleet computers ↔ fleet server | the same, on the agent's and admins' connections | **yes** |
+| Fleet disk unlock with Tang | Tang's exchange uses elliptic curves; with a TPM the disk key needs **both** Tang and the TPM | **yes with a TPM**; Tang alone is **not** (new hosts need a TPM unless prepared with `--allow-tang-only`) |
+| Backups (`mos-backup`, restic) | AES-256 with a key from your password | **yes**; to the cloud, the connection is as good as the service's TLS |
+| Websites, downloads, updates (TLS) | OpenSSL 3.5 and the browser (Brave) offer ML-KEM | **when the site offers it too** |
+| Signatures: Nix packages (Ed25519), the ISO (SHA-256 sums over HTTPS, not signed), SSH keys (Ed25519) | classical | **no**: no post-quantum signatures in Nix or OpenSSH yet; forging one needs a quantum computer at the time, not later |
+
+`mos-doctor pq` checks a computer: the SSH server's key exchanges, the key size of every
+encrypted disk, whether a fleet computer's disk key rests on Tang alone, and OpenSSL's version.
+"Post-quantum ready" means the table above; there is no certification behind it.
 
 ## 7. Living with an installed system
 

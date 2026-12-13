@@ -523,6 +523,9 @@ def load_bundle(d):
         raise ValueError(f"corporate.config: unlock method must be one of {', '.join(UNLOCK_METHODS)}")
     if m == "tang" and not (c["unlock"].get("tang_url") and c["unlock"].get("tang_thumbprint")):
         raise ValueError("corporate.config: tang needs unlock.tang_url and unlock.tang_thumbprint")
+    if m == "tang" and c["unlock"].get("tang_tpm") == "required" and not os.path.exists("/dev/tpmrm0"):
+        raise ValueError("this PC has no TPM, and Tang alone is not post-quantum: prepare it again with "
+                         "--unlock tpm-pin or fido2 (or --allow-tang-only)")
     if c.get("version") != 2:
         raise ValueError("corporate.config: from an older mos-fleet: prepare it again (mos-fleet host prepare)")
     if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}", c["server_host_key"]):
@@ -1129,7 +1132,9 @@ def partition_disk(disk):
 
 
 def encrypt(crypt, key):
-    run(["cryptsetup", "luksFormat", "--batch-mode", "--type", "luks2", "--label", "MOS_CRYPT", "--key-file", "-", crypt], input=key)
+    # AES-256 (XTS: two 256-bit keys), stated rather than left to cryptsetup's default: post-quantum ready.
+    run(["cryptsetup", "luksFormat", "--batch-mode", "--type", "luks2", "--cipher", "aes-xts-plain64", "--key-size", "512",
+         "--label", "MOS_CRYPT", "--key-file", "-", crypt], input=key)
     run(["cryptsetup", "open", "--allow-discards", "--key-file", "-", crypt, MAPPER], input=key)
 
 
@@ -1318,6 +1323,8 @@ def enroll_unlock(c, d, v, crypt, tempf):
         else:
             policy = {"t": 1, "pins": {"tang": [tang]}}
             print("    Unlock: Tang server (this PC has no TPM).")
+            print("    WARNING: Tang alone is not post-quantum: someone who keeps this disk could unlock it\n"
+                  "    one day with a quantum computer. tpm-pin or fido2 are (mos-doctor pq).")
         jwe = run_secret(["clevis", "encrypt", "sss", json.dumps(policy)], input=key)
         if run_secret(["clevis", "decrypt"], input=jwe) != key:
             raise RuntimeError("clevis: the sealed key does not decrypt back (Tang/TPM)")

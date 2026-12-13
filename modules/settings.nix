@@ -4,6 +4,7 @@
 # below are what an untouched system runs. Keys (all optional):
 #
 #   ssh = false                SSH server, keys only (installed.nix): off unless true
+#   ssh_pq_only = true         meccanicos.sshPostQuantumOnly: post-quantum key exchanges only
 #   firewall = "managed"      managed (also when absent): mos-config manages the firewall:
 #                              the same ports come in on every network card, no port ranges,
 #                              loopback and everything going out allowed. Absent, the ports are
@@ -69,6 +70,7 @@ in
     (lib.mkIf (!has "firewall" && has "tcp_ports") { networking.firewall.allowedTCPPorts = s.tcp_ports; })
     (lib.mkIf (!has "firewall" && has "udp_ports") { networking.firewall.allowedUDPPorts = s.udp_ports; })
     (lib.mkIf (has "hibernate") { meccanicos.hibernate = s.hibernate; })
+    (lib.mkIf (has "ssh_pq_only") { meccanicos.sshPostQuantumOnly = s.ssh_pq_only; })
     (lib.mkIf (has "auto_update") { meccanicos.autoUpgrade = s.auto_update; })
     (lib.mkIf (has "public_dns") { meccanicos.dns.public = s.public_dns; })
     (lib.mkIf (has "lid") (

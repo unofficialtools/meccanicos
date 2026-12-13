@@ -17,6 +17,10 @@ os.environ["MOS_FLEET_STATE"] = STATE
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 from mos_fleet import agent as ag  # noqa: E402
 from mos_fleet.common import MAX_LINE, dumps, parse  # noqa: E402
+from mos_fleet import common as _common  # noqa: E402
+
+# Tests mock subprocess: the post-quantum key exchanges are known up front (pq_kex asks ssh -Q kex).
+_common._pq_kex = "mlkem768x25519-sha256"
 
 import importlib.util  # noqa: E402
 
@@ -43,6 +47,19 @@ def clean():
         p = os.path.join(STATE, f)
         if os.path.isfile(p):
             os.remove(p)
+
+
+class PostQuantumSsh(unittest.TestCase):
+    def test_only_post_quantum_key_exchanges(self):
+        from mos_fleet.common import Fail, pq_kex
+        self.assertEqual(pq_kex("curve25519-sha256\nmlkem768x25519-sha256\nsntrup761x25519-sha512@openssh.com\n"),
+                         "mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com")
+        with self.assertRaises(Fail):
+            pq_kex("curve25519-sha256\necdh-sha2-nistp256\n")
+
+    def test_the_agent_connects_with_them(self):
+        argv = ag.ssh_cmd({"server": "hq.example.com:2222"}, "session")
+        self.assertIn("KexAlgorithms=mlkem768x25519-sha256", argv)
 
 
 class Deploy(unittest.TestCase):

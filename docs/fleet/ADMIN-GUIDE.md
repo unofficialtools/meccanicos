@@ -181,6 +181,13 @@ $ mos-fleet host prepare ws-001 --profile office --unlock tang
 automatic on the office network, with the TPM chip), `tpm-pin` (laptops: the
 TPM chip and a PIN) or `fido2` (a security key). Add `--disk-serial S` from 3.1.
 
+With `tang`, the disk key needs **both** Tang and the computer's TPM, so the installer
+refuses a computer without a TPM: Tang's exchange uses elliptic curves, and on its own
+someone who keeps the disk could one day unlock it with a quantum computer (README,
+"Post-quantum ready"). For such a computer use `tpm-pin` or `fido2`, or accept Tang alone
+with `--allow-tang-only`. Computers installed before keep their keys as they are;
+`mos-doctor pq` on one says whether its key rests on Tang alone.
+
 It writes `meccanicos/fleet/ws-001/` on the stick: the settings, the admins'
 public keys (for its recovery key), and a **one-time key** that lets the new
 computer introduce itself to the server, once, within 7 days.

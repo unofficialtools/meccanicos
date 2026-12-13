@@ -1,4 +1,5 @@
 """mos-doctor without a VM: python3 -m unittest discover -s tests -p test_doctor.py"""
+import io
 import os
 import sys
 import unittest
@@ -51,6 +52,64 @@ class Doctor(unittest.TestCase):
         with patch.object(c, "output", return_value="abc"), patch.object(c, "run") as run:
             d.reconnect()
         self.assertEqual(run.call_args_list[1].args, ("nmcli", "connection", "up", "uuid", "abc"))
+
+
+
+def jwe(header):
+    import base64
+    import json
+    h = base64.urlsafe_b64encode(json.dumps(header).encode()).decode().rstrip("=")
+    return f"{h}.x.y.z.w"
+
+
+def sss(t, *pins):
+    return jwe({"alg": "dir", "clevis": {"pin": "sss", "sss": {"t": t, "jwe": [jwe({"clevis": {"pin": p}}) for p in pins]}}})
+
+
+class PostQuantum(unittest.TestCase):
+    def test_tang_alone_is_not_post_quantum(self):
+        self.assertTrue(d.tang_alone(sss(1, "tang")))
+        self.assertTrue(d.tang_alone(jwe({"clevis": {"pin": "tang"}})))
+        self.assertTrue(d.tang_alone(sss(1, "tang", "tpm2")))      # either one would do
+        self.assertFalse(d.tang_alone(sss(2, "tang", "tpm2")))     # both are needed: what mos-install makes
+        self.assertFalse(d.tang_alone(sss(1, "tpm2")))
+
+    def test_sshd_key_exchanges(self):
+        self.assertIsNone(d.sshd_kex("Port 22\nPasswordAuthentication no\n"))
+        self.assertEqual(d.sshd_kex("KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512\n"),
+                         ["mlkem768x25519-sha256", "sntrup761x25519-sha512"])
+
+    def test_luks_key_size(self):
+        dump = "Data segments:\n  0: crypt\n\tcipher: aes-xts-plain64\n\tsector: 4096 [bytes]\n" \
+               "Keyslots:\n  0: luks2\n\tKey:        512 bits\n\tCipher key: 512 bits\n"
+        self.assertEqual(d.luks_key_bits(dump), ("aes-xts-plain64", 512))
+
+    def test_check_reports_classical_ssh_small_keys_and_tang_alone(self):
+        dumps = {"/dev/a": "\tcipher: aes-xts-plain64\n\tCipher key: 256 bits\n",
+                 "/dev/b": "\tcipher: aes-xts-plain64\n\tCipher key: 512 bits\n"}
+
+        def output(*cmd, sudo=False):
+            if cmd[0] == "lsblk":
+                return "/dev/a crypto_LUKS\n/dev/b crypto_LUKS\n/dev/c ext4"
+            if cmd[0] == "cryptsetup":
+                return dumps[cmd[2]]
+            if cmd[0] == "cat":
+                return sss(1, "tang")
+            return "OpenSSL 3.5.7 9 Jun 2026"
+        files = {"/etc/ssh/sshd_config": "KexAlgorithms mlkem768x25519-sha256,curve25519-sha256\n"}
+        real_open = open
+        with patch.object(c, "output", side_effect=output), \
+                patch("os.path.exists", side_effect=lambda p: p in files or p == d.FLEET_JWE), \
+                patch("builtins.open", side_effect=lambda p, *a, **k: io.StringIO(files[p]) if p in files
+                      else real_open(p, *a, **k)):
+            found = [p.what for p in d.check_pq()]
+        self.assertEqual(len(found), 3, found)
+        self.assertIn("classical key exchanges", found[0])
+        self.assertIn("/dev/a", found[1])
+        self.assertIn("Tang server alone", found[2])
+
+    def test_pq_is_an_area(self):
+        self.assertIs(d.AREAS[d.ALIASES["quantum"]], d.check_pq)
 
 
 if __name__ == "__main__":

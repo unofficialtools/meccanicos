@@ -113,6 +113,26 @@ def ssh_known_hosts(key):
     return f"{SERVER_ALIAS} {key}\n"
 
 
+# SSH key exchanges with a post-quantum part (ML-KEM, NTRU Prime hybrids), most preferred first.
+PQ_KEX = ("mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com")
+_pq_kex = None
+
+
+def pq_kex(available=None):
+    """The -o KexAlgorithms= value for connections to the fleet server: the post-quantum key
+    exchanges this OpenSSH knows, so a session recorded today can't be decrypted later. Raises
+    when it knows none (OpenSSH older than 9.0): nothing is sent over a classical exchange."""
+    global _pq_kex
+    if available is None:
+        if _pq_kex is None:
+            _pq_kex = pq_kex(subprocess.run(["ssh", "-Q", "kex"], capture_output=True, text=True).stdout)
+        return _pq_kex
+    kex = [k for k in PQ_KEX if k in available.split()]
+    if not kex:
+        raise Fail("this OpenSSH has no post-quantum key exchange (OpenSSH 9.0 or newer is needed)")
+    return ",".join(kex)
+
+
 def split_server(server):
     """'hq.example.com:2222' -> ('hq.example.com', '2222')."""
     host, _, port = server.partition(":")

@@ -59,6 +59,8 @@ set -euo pipefail
 VAULT_LABEL="${VAULT_LABEL:-MOS-VAULT}"
 DATA_LABEL="${DATA_LABEL:-MOS-DATA}"
 HOME_LABEL="${HOME_LABEL:-MOS-HOME}"
+# AES-256 (XTS: two 256-bit keys), stated rather than left to the default: post-quantum ready.
+LUKS_CIPHER=(--cipher aes-xts-plain64 --key-size 512)
 HOME_FILE="mos-home.luks" # persistent home as a file on the data partition
 HEADROOM="${USB_VAULT_HEADROOM:-4G}"
 MAP_MAGIC="MOS-VAULT-MAP-1"
@@ -559,7 +561,7 @@ format_vault() {
     local label_args=()
     [[ -b $src ]] && label_args=(--label "$label")
     echo "Encrypting (LUKS2, argon2id)..."
-    printf '%s' "$pass" | cryptsetup luksFormat -q --type luks2 "${label_args[@]}" --key-file=- "$src" ||
+    printf '%s' "$pass" | cryptsetup luksFormat -q --type luks2 "${LUKS_CIPHER[@]}" "${label_args[@]}" --key-file=- "$src" ||
         die "cryptsetup luksFormat failed on $src"
     name=$(mapper_name "$src")
     printf '%s' "$pass" | cryptsetup open --key-file=- "$src" "$name" ||
@@ -910,7 +912,7 @@ password empty to start a fresh session instead." || exit 1
         target=$(append_partition "$disk" "$size" 83)
     fi
     echo "Encrypting (LUKS2, argon2id)..."
-    printf '%s' "$pass" | cryptsetup luksFormat -q --type luks2 --label "$HOME_LABEL" --key-file=- "$target"
+    printf '%s' "$pass" | cryptsetup luksFormat -q --type luks2 "${LUKS_CIPHER[@]}" --label "$HOME_LABEL" --key-file=- "$target"
     printf '%s' "$pass" | cryptsetup open --key-file=- "$target" mos-home-new
     mkfs.ext4 -q -L home -m 0 /dev/mapper/mos-home-new
     mkdir -p /run/usb-vault/newhome

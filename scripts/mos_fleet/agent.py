@@ -33,7 +33,7 @@ import threading
 import time
 
 from .common import (HASH_RE, MAX_LINE, STORE_PATH_RE, SYSTEM_RE, TOKEN_RE, VERSION, Fail, dumps, parse,
-                     split_server, write_atomic, SERVER_ALIAS)
+                     pq_kex, split_server, write_atomic, SERVER_ALIAS)
 from . import settings
 from .repo import PERSON_RE
 
@@ -68,7 +68,7 @@ def ssh_cmd(cfg, *remote, identity=IDENTITY):
             "-o", f"UserKnownHostsFile={KNOWN}", "-o", "GlobalKnownHostsFile=/dev/null",
             "-o", "StrictHostKeyChecking=yes", "-o", f"HostKeyAlias={SERVER_ALIAS}", "-o", "BatchMode=yes",
             "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=20",
-            "-o", "LogLevel=ERROR", "-p", port, f"fleet@{host}", *remote]
+            "-o", "LogLevel=ERROR", "-o", f"KexAlgorithms={pq_kex()}", "-p", port, f"fleet@{host}", *remote]
 
 
 def current_system():

@@ -1,10 +1,11 @@
 """mos-doctor - find and fix common problems: network, Bluetooth, sound,
-display, disk.
+display, disk, logins; and whether encryption here is post-quantum ready (pq).
 
   mos-doctor                 check everything, offer to fix what's wrong;
                                if nothing is, ask what isn't working
   mos-doctor AREA            check one area: network (wifi), bluetooth,
-                               sound (audio), display (video), disk
+                               sound (audio), display (video), disk, logins,
+                               pq (post-quantum: SSH, disk encryption, unlock)
   mos-doctor AREA --reset    also restart it from scratch (service, driver)
   mos-doctor --check [--json]  only report, change nothing
   mos-doctor AREA --explain  also show the commands behind each finding
@@ -371,13 +372,94 @@ def check_logins(reset=False):
     return probs
 
 
+# ---- post-quantum ---------------------------------------------------------------------
+PQ_KEX = ("mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com")
+FLEET_JWE = "/etc/secrets/meccanicos/cryptroot.jwe"
+
+
+def sshd_kex(text):
+    """The KexAlgorithms sshd's configuration sets (lower case), or None when it leaves the default."""
+    for line in text.splitlines():
+        words = line.split(None, 1)
+        if len(words) == 2 and words[0].lower() == "kexalgorithms":
+            return [k.strip() for k in words[1].lower().split(",") if k.strip()]
+    return None
+
+
+def b64json(part):
+    import base64
+    import json
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+
+
+def clevis_pins(jwe):
+    """(threshold, [pins]) of a clevis JWE (compact form), read from its header: no secret needed."""
+    head = b64json(jwe.strip().split(".")[0]).get("clevis", {})
+    if head.get("pin") != "sss":
+        return 1, [head.get("pin", "?")]
+    sss = head.get("sss", {})
+    return int(sss.get("t", 1)), [clevis_pins(j)[1][0] for j in sss.get("jwe", [])]
+
+
+def tang_alone(jwe):
+    """Can the Tang server alone (elliptic curves: not post-quantum) give the disk key?"""
+    t, pins = clevis_pins(jwe)
+    return "tang" in pins and (t <= 1 or pins.count("tang") >= t)
+
+
+def luks_key_bits(dump):
+    """{cipher, bits} of a LUKS2 data segment, from cryptsetup luksDump."""
+    cipher = re.search(r"^\s*cipher:\s*(\S+)", dump, re.M)
+    bits = re.search(r"^\s*Cipher key:\s*(\d+) bits", dump, re.M) or re.search(r"^MK bits:\s*(\d+)", dump, re.M)
+    return (cipher.group(1) if cipher else ""), (int(bits.group(1)) if bits else 0)
+
+
+def check_pq(reset=False):
+    """Post-quantum ready: SSH agrees keys with ML-KEM, disks use 256-bit AES, and a fleet
+    computer's disk key doesn't rest on Tang alone. README, "Post-quantum ready"."""
+    probs = []
+    if os.path.exists("/etc/ssh/sshd_config"):
+        with open("/etc/ssh/sshd_config") as fh:
+            kex = sshd_kex(fh.read())
+        if kex is None or any(k not in PQ_KEX for k in kex):
+            probs.append(Problem("pq", "the SSH server also accepts classical key exchanges (not post-quantum)",
+                                 advice="mos-config set security.ssh_pq_only on"))
+    for line in c.output("lsblk", "-rno", "PATH,FSTYPE").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == "crypto_LUKS":
+            cipher, bits = luks_key_bits(c.output("cryptsetup", "luksDump", parts[0], sudo=True))
+            # XTS splits the key in two: a 256-bit key is AES-128, halved again by a quantum computer.
+            if bits and (bits < 256 or ("xts" in cipher and bits < 512)):
+                probs.append(Problem("pq", f"{parts[0]} is encrypted with {cipher}, a {bits}-bit key: "
+                                           "AES-128 strength, not post-quantum",
+                                     advice=f"re-encrypt it with a 512-bit key (cryptsetup reencrypt --key-size 512 "
+                                            f"{parts[0]}: hours; back up first)"))
+    jwe = c.output("cat", FLEET_JWE, sudo=True) if os.path.exists(FLEET_JWE) else ""
+    if jwe:
+        try:
+            alone = tang_alone(jwe)
+        except (ValueError, KeyError, IndexError, TypeError):
+            alone = False
+        if alone:
+            probs.append(Problem("pq", "the disk unlocks with the Tang server alone: someone who keeps this disk "
+                                       "could unlock it one day with a quantum computer",
+                                 advice="ask the fleet admin to reinstall it with --unlock tpm-pin or fido2 "
+                                        "(or Tang with a TPM)"))
+    ver = re.search(r"OpenSSL (\d+)\.(\d+)", c.output("openssl", "version"))
+    if ver and (int(ver.group(1)), int(ver.group(2))) < (3, 5):
+        probs.append(Problem("pq", f"OpenSSL {ver.group(1)}.{ver.group(2)} has no post-quantum key exchange for TLS",
+                             advice="update the system (mos-upgrade)"))
+    return probs
+
+
 AREAS = {"network": check_network, "bluetooth": check_bluetooth, "sound": check_sound,
-         "display": check_display, "disk": check_disk, "logins": check_logins}
+         "display": check_display, "disk": check_disk, "logins": check_logins, "pq": check_pq}
 ALIASES = {"wifi": "network", "internet": "network", "net": "network", "bt": "bluetooth",
            "audio": "sound", "video": "display", "screen": "display", "graphics": "display",
-           "ssh": "logins", "security": "logins"}
+           "ssh": "logins", "security": "logins", "quantum": "pq", "post-quantum": "pq"}
 LABELS = {"network": "Wi-Fi or internet", "bluetooth": "Bluetooth", "sound": "Sound",
-          "display": "Screen or graphics", "disk": "Disk space", "logins": "Logins and SSH"}
+          "display": "Screen or graphics", "disk": "Disk space", "logins": "Logins and SSH",
+          "pq": "Post-quantum encryption"}
 
 
 # ---- report -------------------------------------------------------------------------

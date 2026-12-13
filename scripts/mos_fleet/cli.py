@@ -12,7 +12,7 @@ On your own computer (as yourself), in the fleet repository (~/fleet):
   group add|edit|remove|list …   groups: who may log in where, with sudo
   member add|remove GROUP NAME
   profile add|remove|list NAME   kinds of computers (profiles/NAME.nix)
-  host prepare NAME --profile P --unlock tang|tpm-pin|fido2|password
+  host prepare NAME --profile P --unlock tang|tpm-pin|fido2|password [--allow-tang-only]
                                  a one-time key and settings on the stick
   host add NAME                  after its installation: into the repository
   host set|retire|list|pending …

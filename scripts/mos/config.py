@@ -813,6 +813,9 @@ SETTINGS = [
     Setting("security.ssh", "SSH server: log in from other computers with a key",
             from_system("ssh", False, ssh_running), set_ssh, system=True, rebuild=True, live=False,
             choices=onoff),
+    Setting("security.ssh_pq_only", "SSH servers here accept only post-quantum key exchanges "
+            "(clients older than OpenSSH 9.0 can't connect)", from_system("ssh_pq_only", True),
+            to_system("ssh_pq_only"), system=True, rebuild=True, live=False, choices=onoff),
     Setting("security.firewall", "managed: only security.firewall_ports come in, on every network card; "
             "loopback and going out always allowed (not-managed: the system's own rules)",
             from_system("firewall", "managed"), set_firewall, system=True, rebuild=True, live=False,

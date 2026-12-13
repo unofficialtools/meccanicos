@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 from . import settings
-from .common import SERVER_ALIAS, Fail, run, say, split_server, toml_dump, warn, write_atomic
+from .common import SERVER_ALIAS, Fail, pq_kex, run, say, split_server, toml_dump, warn, write_atomic
 from .repo import (ADMINS, AGE_RE, HOST_FILES, HOST_RE, PERSON_RE, PROFILE_RE, UNLOCK, Repo, fingerprint,
                    read_toml, ssh_key)
 
@@ -96,7 +96,7 @@ def load(a, check=True):
 
 def ssh_opts(known=KNOWN, alias=SERVER_ALIAS):
     return ["-o", f"UserKnownHostsFile={known}", "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", "StrictHostKeyChecking=yes", "-o", f"HostKeyAlias={alias}"]
+            "-o", "StrictHostKeyChecking=yes", "-o", f"HostKeyAlias={alias}", "-o", f"KexAlgorithms={pq_kex()}"]
 
 
 def pin(server_key):
@@ -606,8 +606,11 @@ def host_prepare(a, r):
         os.makedirs(out)
         conf = {"version": 2, "organization": r.fleet["organization"], "hostname": a.name, "profile": a.profile,
                 "server": r.fleet["server"], "server_host_key": r.fleet["server_host_key"],
+                # tang_tpm = "required": Tang alone (elliptic curves) is not post-quantum, so a
+                # computer without a TPM is refused; with one, the key needs both (clevis sss t=2).
                 "unlock": {"method": a.unlock, **({"tang_url": r.fleet["tang"]["url"],
-                                                   "tang_thumbprint": r.fleet["tang"]["thumbprint"]}
+                                                   "tang_thumbprint": r.fleet["tang"]["thumbprint"],
+                                                   "tang_tpm": "optional" if a.allow_tang_only else "required"}
                                                   if a.unlock == "tang" else {})},
                 "install": {"disk_serial": a.disk_serial} if a.disk_serial else None}
         head = f"# Written by mos-fleet host prepare on {datetime.date.today()}. For mos-install (organization install)."
@@ -618,6 +621,9 @@ def host_prepare(a, r):
     subprocess.run(["sync"])
     say(f"Ready: {out}")
     say(f"   {a.name}: profile {a.profile}, unlock {a.unlock}; a one-time key, valid {CFG['enroll_days']} days.")
+    if a.unlock == "tang":
+        say("   Tang with the computer's TPM: both are needed to unlock (post-quantum ready)." if not a.allow_tang_only
+            else "   WARNING: Tang alone is allowed on a computer without a TPM: that disk key is NOT post-quantum.")
     say("Boot the computer from this stick and choose Install: it offers the organization install.")
     say(f"After its first start it introduces itself to the server; then: mos-fleet host add {a.name}")
 
@@ -923,6 +929,8 @@ def add_parsers(sub):
     x.add_argument("--disk-serial")
     x.add_argument("--to")
     x.add_argument("--force", action="store_true")
+    x.add_argument("--allow-tang-only", action="store_true",
+                   help="with --unlock tang: also install on a computer without a TPM (Tang alone: not post-quantum)")
     x = edit(h.add_parser("add"))
     x.add_argument("name")
     x.add_argument("--yes", action="store_true")

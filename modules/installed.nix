@@ -58,6 +58,12 @@ let
   '';
   # Written by `mos-unlock remote` into /etc/nixos (flake.nix: mkInstalled's root).
   remoteUnlockKeys = meccanicosRoot + "/remote-unlock-keys";
+  # Post-quantum hybrid key exchanges, most preferred first (OpenSSH 9.9+ / 9.0+).
+  pqKex = [
+    "mlkem768x25519-sha256"
+    "sntrup761x25519-sha512"
+    "sntrup761x25519-sha512@openssh.com"
+  ];
 
   # mos-upgrade (also mos-update): the newest MeccanicOS release (or main, an
   # earlier release, a commit: --to) and NixOS packages, as one rebuild. Also run weekly by mos-auto-upgrade (--auto).
@@ -101,6 +107,15 @@ in
     default = config.meccanicos.remoteUnlock;
     internal = true;
     description = "Bring up the wired network (DHCP) while the machine boots, before the disk is unlocked.";
+  };
+  # SSH (the server, remote unlock at boot, a fleet server) agrees keys only with a
+  # post-quantum hybrid exchange: a session recorded today can't be decrypted later with a
+  # quantum computer. Clients older than OpenSSH 9.0 (2022) can't connect: off for them
+  # (mos-config set security.ssh_pq_only off). README, "Post-quantum ready".
+  options.meccanicos.sshPostQuantumOnly = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "SSH servers accept only post-quantum key exchanges (ML-KEM or NTRU Prime hybrids).";
   };
   options.meccanicos.hibernate = lib.mkOption {
     type = lib.types.bool;
@@ -341,6 +356,7 @@ in
       KbdInteractiveAuthentication = false;
       PermitEmptyPasswords = false;
       PermitRootLogin = "no";
+      KexAlgorithms = lib.mkIf config.meccanicos.sshPostQuantumOnly pqKex;
     };
   };
 
@@ -405,6 +421,9 @@ in
       lib.filter (u: u.isNormalUser) (lib.attrValues config.users.users)
     );
     authorizedKeyFiles = lib.optional (builtins.pathExists remoteUnlockKeys) remoteUnlockKeys;
+    extraConfig = lib.optionalString config.meccanicos.sshPostQuantumOnly ''
+      KexAlgorithms ${lib.concatStringsSep "," pqKex}
+    '';
   };
   boot.initrd.systemd.users.root.shell = lib.mkIf config.meccanicos.remoteUnlock "/bin/systemd-tty-ask-password-agent";
   # Wired network cards (and USB adapters) common on PCs, laptops and VMs
