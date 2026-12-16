@@ -112,5 +112,42 @@ class PostQuantum(unittest.TestCase):
         self.assertIs(d.AREAS[d.ALIASES["quantum"]], d.check_pq)
 
 
+
+class RecoveryKey(unittest.TestCase):
+    @unittest.skipUnless(__import__("shutil").which("age") and __import__("shutil").which("age-keygen"), "needs age")
+    def test_kind_of_key_read_from_the_header(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            kinds = {}
+            for flag in ([], ["-pq"]):
+                subprocess.run(["age-keygen", *flag, "-o", f"{t}/k"], check=True, capture_output=True)
+                r = subprocess.run(["age-keygen", "-y", f"{t}/k"], capture_output=True, text=True).stdout.strip()
+                os.remove(f"{t}/k")
+                enc = subprocess.run(["age", "-a", "-r", r], input="x", capture_output=True, text=True).stdout
+                kinds[bool(flag)] = d.age_stanzas(enc)
+        self.assertEqual(kinds, {False: ["X25519"], True: ["mlkem768x25519"]})
+
+    def test_not_an_age_file(self):
+        with self.assertRaises(ValueError):
+            d.age_stanzas("eyJhbGciOi.x.y")
+
+    def test_check_reports_a_classic_recovery_key(self):
+        import base64
+
+        def armor(kind):
+            head = f"age-encryption.org/v1\n-> {kind} abc\nxyz\n--- mac\n".encode()
+            return ("-----BEGIN AGE ENCRYPTED FILE-----\n" + base64.b64encode(head).decode()
+                    + "\n-----END AGE ENCRYPTED FILE-----\n")
+        for kind, problems in (("X25519", 1), ("mlkem768x25519", 0)):
+            def output(*cmd, sudo=False):
+                return armor(kind) if cmd[:2] == ("cat", d.FLEET_RECOVERY) else ""
+            with patch.object(c, "output", side_effect=output), \
+                    patch("os.path.exists", return_value=False), \
+                    patch("os.path.isdir", side_effect=lambda p: p == d.FLEET_STATE):
+                found = [p.what for p in d.check_pq()]
+            self.assertEqual(len(found), problems, (kind, found))
+
+
 if __name__ == "__main__":
     unittest.main()

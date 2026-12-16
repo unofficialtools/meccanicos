@@ -375,6 +375,8 @@ def check_logins(reset=False):
 # ---- post-quantum ---------------------------------------------------------------------
 PQ_KEX = ("mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com")
 FLEET_JWE = "/etc/secrets/meccanicos/cryptroot.jwe"
+FLEET_STATE = "/var/lib/mos-fleet"
+FLEET_RECOVERY = FLEET_STATE + "/recovery.age"  # the recovery key, encrypted for the fleet's admins
 
 
 def sshd_kex(text):
@@ -407,6 +409,20 @@ def tang_alone(jwe):
     return "tang" in pins and (t <= 1 or pins.count("tang") >= t)
 
 
+def age_stanzas(armored):
+    """The kinds of key an age file is encrypted for (X25519, mlkem768x25519, scrypt…),
+    read from its header: no secret needed."""
+    import base64
+    lines = armored.strip().splitlines()
+    if not lines or lines[0] != "-----BEGIN AGE ENCRYPTED FILE-----":
+        raise ValueError("not an armored age file")
+    body = base64.b64decode("".join(x for x in lines[1:] if not x.startswith("-----")))
+    head = body.split(b"\n---", 1)[0].decode("ascii")
+    if not head.startswith("age-encryption.org/v1\n"):
+        raise ValueError("not an age file")
+    return [x.split()[1] for x in head.splitlines() if x.startswith("-> ") and len(x.split()) > 1]
+
+
 def luks_key_bits(dump):
     """{cipher, bits} of a LUKS2 data segment, from cryptsetup luksDump."""
     cipher = re.search(r"^\s*cipher:\s*(\S+)", dump, re.M)
@@ -416,7 +432,8 @@ def luks_key_bits(dump):
 
 def check_pq(reset=False):
     """Post-quantum ready: SSH agrees keys with ML-KEM, disks use 256-bit AES, and a fleet
-    computer's disk key doesn't rest on Tang alone. README, "Post-quantum ready"."""
+    computer's disk key doesn't rest on Tang alone, nor its recovery key on classic age keys.
+    README, "Post-quantum ready"."""
     probs = []
     if os.path.exists("/etc/ssh/sshd_config"):
         with open("/etc/ssh/sshd_config") as fh:
@@ -445,6 +462,17 @@ def check_pq(reset=False):
                                        "could unlock it one day with a quantum computer",
                                  advice="ask the fleet admin to reinstall it with --unlock tpm-pin or fido2 "
                                         "(or Tang with a TPM)"))
+    rec = c.output("cat", FLEET_RECOVERY, sudo=True) if os.path.isdir(FLEET_STATE) else ""
+    if rec:
+        try:
+            kinds = age_stanzas(rec)
+        except (ValueError, UnicodeDecodeError):
+            kinds = []
+        if any(k != "mlkem768x25519" for k in kinds):
+            probs.append(Problem("pq", "this disk's recovery key, kept by the fleet's admins, is encrypted for classic "
+                                       "(X25519) keys: whoever keeps a copy could read it one day with a quantum computer",
+                                 advice="nothing to do here; computers installed after every fleet admin has a "
+                                        "post-quantum key (mos-fleet admin-key --pq) get a post-quantum one"))
     ver = re.search(r"OpenSSL (\d+)\.(\d+)", c.output("openssl", "version"))
     if ver and (int(ver.group(1)), int(ver.group(2))) < (3, 5):
         probs.append(Problem("pq", f"OpenSSL {ver.group(1)}.{ver.group(2)} has no post-quantum key exchange for TLS",

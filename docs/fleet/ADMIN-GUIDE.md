@@ -128,7 +128,28 @@ the safe. Without at least one admin key, no recovery key can be read.
 Another admin, on their computer: `mos-fleet clone hq.corp.example.com
 --fingerprint SHA256:…`, then `mos-fleet admin-key` prints the public half of
 their admin key; you add them with `mos-fleet person add NAME "Full Name"
---group fleet-admins --ssh-key their.pub --age-recipient age1…`.
+--group fleet-admins --ssh-key their.pub --age-recipient age1pq1…`.
+
+**Post-quantum admin keys.** A new admin key is post-quantum (ML-KEM-768 with
+X25519, `age-keygen -pq`): its public half starts `age1pq1` and is long (about
+2,000 characters; the secret one, on the paper, is 77). age can't put
+post-quantum and classic keys in one file, so a computer's recovery key is
+post-quantum only when **every** admin's key is; until then it is encrypted for
+the classic keys, as before, and `host prepare` names the admins left out.
+An older admin key is classic (`age1…` without `pq1`): to move
+it, on your computer
+
+```sh
+$ mos-fleet admin-key --pq          # adds a post-quantum key next to the old one
+$ mos-fleet person edit YOU --age-recipient age1pq1…   # the key it printed
+$ mos-fleet push
+```
+
+Back `admin.key` up again: the old key stays in it and still opens the
+recovery keys made before. Those keep their encryption; only computers
+prepared once every admin has moved get a post-quantum one (and need a stick
+from the release that has this; an older one refuses it before touching the
+disk). `mos-doctor pq` on a computer says which kind its recovery key is.
 
 ## 2.2 Profiles, people, groups
 
@@ -365,7 +386,7 @@ the server's SSH keys. It holds password hashes: keep it offline, encrypted
 
 | What | Where | Why |
 |---|---|---|
-| Admin keys | each admin's `~/.config/mos-fleet/admin.key`, on paper | without one, no recovery key can be read |
+| Admin keys | each admin's `~/.config/mos-fleet/admin.key`, on paper (all its lines: after `admin-key --pq`, two keys) | without one, no recovery key can be read |
 | The server's disk password | the safe | it doesn't unlock itself |
 | The repository | every admin's `~/fleet` is a full copy | |
 

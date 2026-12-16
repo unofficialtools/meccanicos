@@ -27,7 +27,12 @@ GROUP_RE = PERSON_RE
 PROFILE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 BRANCH_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,62}")
 SERVER_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,252})(:[0-9]{1,5})?")
-AGE_RE = re.compile(r"age1[02-9ac-hj-np-z]{58,}")
+AGE_RE = re.compile(r"age1(?:pq1)?[02-9ac-hj-np-z]{58,}")  # classic (X25519) or post-quantum (age1pq1…)
+
+
+def is_pq(recipient):
+    """A post-quantum age key (ML-KEM-768 + X25519, age 1.3's age-keygen -pq)."""
+    return recipient.startswith("age1pq1")
 THUMBPRINT_RE = re.compile(r"[A-Za-z0-9_-]{20,100}")
 UNIT_RE = re.compile(r"[A-Za-z0-9@._:-]{1,128}")
 UNLOCK = ("tang", "tpm-pin", "fido2", "password")
@@ -274,7 +279,7 @@ class Repo:
                 clean.append(k)
             p["_keys"] = clean
             if "age_recipient" in p and not AGE_RE.fullmatch(p["age_recipient"]):
-                self.err(w, "age_recipient: an age public key (age1…)")
+                self.err(w, "age_recipient: an age public key (age1… or age1pq1…)")
 
         for h, t in self.hosts.items():
             w = f"hosts/{h}/host.toml"
@@ -330,8 +335,13 @@ class Repo:
         return out
 
     def recipients(self):
-        """The admins' age public keys: recovery keys are encrypted for these."""
-        return sorted(p["age_recipient"] for p in self.admins().values() if p.get("age_recipient"))
+        """The admins' age public keys new recovery keys are encrypted for, and the admins
+        left out. age can't put post-quantum (age1pq1…) and classic keys in one file, so the
+        post-quantum ones only once every admin has one; until then the classic ones, as
+        before (an admin with only a post-quantum key can't read those)."""
+        keys = {n: p["age_recipient"] for n, p in self.admins().items() if p.get("age_recipient")}
+        use = {n: k for n, k in keys.items() if not is_pq(k)} or keys
+        return sorted(use.values()), sorted(set(keys) - set(use))
 
     def hosts_of(self, profile):
         return sorted(h for h, t in self.hosts.items() if t.get("profile") == profile)

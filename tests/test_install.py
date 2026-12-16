@@ -117,5 +117,25 @@ class Preflight(unittest.TestCase):
         self.assertIn("TPM", str(e.exception))
 
 
+
+class PostQuantumAdminKeys(unittest.TestCase):
+    CLASSIC = "age1" + "q" * 58
+    PQ = "age1pq1" + "q" * 1900
+
+    def keys(self, *lines):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "admins.txt"), "w") as fh:
+                fh.write("\n".join(lines) + "\n")
+            return mi.admin_keys(d)
+
+    def test_one_kind_of_key(self):
+        self.assertEqual(self.keys(self.PQ, self.PQ), [self.PQ, self.PQ])
+        self.assertEqual(self.keys(self.CLASSIC), [self.CLASSIC])
+
+    def test_both_kinds_the_classic_ones(self):
+        # age refuses to mix them; the classic ones are what an older mos-fleet wrote
+        self.assertEqual(self.keys(self.PQ, self.CLASSIC), [self.CLASSIC])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ On your own computer (as yourself), in the fleet repository (~/fleet):
   init --server S --fingerprint FP --organization O --admin YOU --full-name N
                                  a new fleet repository, pushed to the server
   clone SERVER [--fingerprint FP]  the repository, for another admin
-  admin-key                      your key for reading recovery keys (age)
+  admin-key [--pq]               your key for reading recovery keys (age; --pq: add a post-quantum one)
   person add|edit|disable|enable|remove|show|list …   people (people/NAME.toml)
   group add|edit|remove|list …   groups: who may log in where, with sudo
   member add|remove GROUP NAME

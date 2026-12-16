@@ -20,7 +20,7 @@ import tempfile
 
 from . import settings
 from .common import SERVER_ALIAS, Fail, pq_kex, run, say, split_server, toml_dump, warn, write_atomic
-from .repo import (ADMINS, AGE_RE, HOST_FILES, HOST_RE, PERSON_RE, PROFILE_RE, UNLOCK, Repo, fingerprint,
+from .repo import (ADMINS, AGE_RE, is_pq, HOST_FILES, HOST_RE, PERSON_RE, PROFILE_RE, UNLOCK, Repo, fingerprint,
                    read_toml, ssh_key)
 
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mos-fleet")
@@ -155,17 +155,26 @@ def keyscan(server, expected=None):
     return key
 
 
-def age_recipient():
-    """Your admin key (age): recovery keys are encrypted for its public half."""
-    if not os.path.exists(ADMIN_KEY):
-        os.makedirs(CONF, mode=0o700, exist_ok=True)
-        run(["age-keygen", "-o", ADMIN_KEY])
-        os.chmod(ADMIN_KEY, 0o600)
-        say(f"Your admin key: {ADMIN_KEY}. Back it up now, offline (print it): without it you can't read recovery keys.")
-    out = run(["age-keygen", "-y", ADMIN_KEY]).strip()
-    if not AGE_RE.fullmatch(out):
+def admin_recipients():
+    """The public halves of the keys in your admin key file: one, or an older classic key and
+    a post-quantum one added by mos-fleet admin-key --pq (the old one still opens the recovery
+    keys made for it)."""
+    out = run(["age-keygen", "-y", ADMIN_KEY]).split()
+    if not out or not all(AGE_RE.fullmatch(k) for k in out):
         raise Fail(f"{ADMIN_KEY}: not an age key")
     return out
+
+
+def age_recipient():
+    """Your admin key (age): recovery keys are encrypted for its public half. A new one is
+    post-quantum (ML-KEM-768 + X25519); with both kinds in the file, the post-quantum one."""
+    if not os.path.exists(ADMIN_KEY):
+        os.makedirs(CONF, mode=0o700, exist_ok=True)
+        run(["age-keygen", "-pq", "-o", ADMIN_KEY])
+        os.chmod(ADMIN_KEY, 0o600)
+        say(f"Your admin key: {ADMIN_KEY}. Back it up now, offline (print it): without it you can't read recovery keys.")
+    keys = admin_recipients()
+    return ([k for k in keys if is_pq(k)] or keys)[-1]
 
 
 def read_key_arg(x):
@@ -381,6 +390,19 @@ def cmd_clone(a):
 
 
 def cmd_admin_key(a):
+    if a.pq and os.path.exists(ADMIN_KEY) and not any(is_pq(k) for k in admin_recipients()):
+        # Added, not replaced: the recovery keys already made for the old key still need it.
+        new = run(["age-keygen", "-pq"])
+        with open(ADMIN_KEY) as fh:
+            old = fh.read()
+        write_atomic(ADMIN_KEY, old.rstrip("\n") + "\n" + new, 0o600)
+        if not any(is_pq(k) for k in admin_recipients()):
+            write_atomic(ADMIN_KEY, old, 0o600)
+            raise Fail("age-keygen -pq made no post-quantum key: nothing changed.")
+        say(f"Added a post-quantum key to {ADMIN_KEY}; your old key stays in it, for the recovery keys made before.")
+        say("Back the file up again, offline (print it). Then put the new public half in the fleet repository:")
+        say("   mos-fleet person edit YOU --age-recipient KEY, and push. New recovery keys are post-quantum")
+        say("   once every admin has done this. The public half:")
     say(age_recipient())
 
 
@@ -590,7 +612,8 @@ def host_prepare(a, r):
         raise Fail("fleet.toml has no [tang]: the server's Tang isn't known.")
     if a.name in r.hosts and not a.force:
         raise Fail(f"{a.name} is already in the fleet. Reinstalling it: --force.")
-    recipients = r.recipients()
+    recipients, left_out = r.recipients()
+    pq = all(is_pq(k) for k in recipients)
     out = os.path.join(stick_dir(a.to), a.name)
     with tempfile.TemporaryDirectory() as tmp:
         run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"enroll-{a.name}", "-f", f"{tmp}/key"])
@@ -604,7 +627,9 @@ def host_prepare(a, r):
             raise Fail("The server's key differs from fleet.toml's: stop and check.")
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(out)
-        conf = {"version": 2, "organization": r.fleet["organization"], "hostname": a.name, "profile": a.profile,
+        # version 3: the admins' keys are post-quantum, which an older installer's age may not
+        # know; it refuses version 3 before touching the disk.
+        conf = {"version": 3 if pq else 2, "organization": r.fleet["organization"], "hostname": a.name, "profile": a.profile,
                 "server": r.fleet["server"], "server_host_key": r.fleet["server_host_key"],
                 # tang_tpm = "required": Tang alone (elliptic curves) is not post-quantum, so a
                 # computer without a TPM is refused; with one, the key needs both (clevis sss t=2).
@@ -624,6 +649,13 @@ def host_prepare(a, r):
     if a.unlock == "tang":
         say("   Tang with the computer's TPM: both are needed to unlock (post-quantum ready)." if not a.allow_tang_only
             else "   WARNING: Tang alone is allowed on a computer without a TPM: that disk key is NOT post-quantum.")
+    if pq:
+        say(f"   Its recovery key: for the {len(recipients)} admin key(s), post-quantum (an older stick refuses this setup: make one from the newest release).")
+    else:
+        say(f"   Its recovery key: for the {len(recipients)} admin key(s), classic (not post-quantum) until every admin"
+            " has a post-quantum key: mos-fleet admin-key --pq.")
+    if left_out:
+        warn(f"   Left out (only a post-quantum key, which age can't mix with classic ones): {', '.join(left_out)}.")
     say("Boot the computer from this stick and choose Install: it offers the organization install.")
     say(f"After its first start it introduces itself to the server; then: mos-fleet host add {a.name}")
 
@@ -855,7 +887,8 @@ def add_parsers(sub):
     x.add_argument("server")
     x.add_argument("--fingerprint")
     x.add_argument("--dir")
-    sub.add_parser("admin-key")
+    sub.add_parser("admin-key").add_argument("--pq", action="store_true",
+                                             help="add a post-quantum key to an older (classic) admin key")
     x = sub.add_parser("validate")
     x.add_argument("--no-eval", action="store_true")
     x = sub.add_parser("push")

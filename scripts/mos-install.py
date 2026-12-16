@@ -526,7 +526,7 @@ def load_bundle(d):
     if m == "tang" and c["unlock"].get("tang_tpm") == "required" and not os.path.exists("/dev/tpmrm0"):
         raise ValueError("this PC has no TPM, and Tang alone is not post-quantum: prepare it again with "
                          "--unlock tpm-pin or fido2 (or --allow-tang-only)")
-    if c.get("version") != 2:
+    if c.get("version") not in (2, 3):  # 3: the admins' age keys are post-quantum
         raise ValueError("corporate.config: from an older mos-fleet: prepare it again (mos-fleet host prepare)")
     if not re.fullmatch(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}", c["server_host_key"]):
         raise ValueError("corporate.config: server_host_key is not an SSH ed25519 key")
@@ -539,8 +539,12 @@ def load_bundle(d):
 
 
 def admin_keys(d):
+    """The admins' age keys the recovery key is encrypted for. age can't put post-quantum
+    (age1pq1…) and classic keys in one file: mos-fleet host prepare writes one kind; given
+    both, the classic ones, as before."""
     with open(os.path.join(d, "admins.txt")) as fh:
-        return [l.strip() for l in fh if l.strip().startswith("age1")]
+        keys = [l.strip() for l in fh if l.strip().startswith("age1")]
+    return [k for k in keys if not k.startswith("age1pq1")] or keys
 
 
 def bundle_summary(c):
@@ -1305,11 +1309,13 @@ def enroll_unlock(c, d, v, crypt, tempf):
     rec = m.group(0)
     res = os.path.join(d, "result")
     os.makedirs(res, exist_ok=True)
-    run_secret(["age", "-a", "-R", os.path.join(d, "admins.txt"), "-o", os.path.join(res, "recovery.age")],
+    keys = admin_keys(d)
+    run_secret(["age", "-a", *[x for k in keys for x in ("-r", k)], "-o", os.path.join(res, "recovery.age")],
                input=rec + "\n")
     os.makedirs(TARGET + FLEET_STATE, mode=0o700, exist_ok=True)
     write(FLEET_STATE + "/recovery.age", open(os.path.join(res, "recovery.age")).read(), mode=0o600)
-    print(f"    Recovery key: encrypted for the {len(admin_keys(d))} admin key(s) in admins.txt "
+    kind = "post-quantum" if keys[0].startswith("age1pq1") else "classic"
+    print(f"    Recovery key: encrypted for the {len(keys)} admin key(s) in admins.txt, {kind} "
           "(on the stick, and for the fleet server).")
 
     if method == "tang":

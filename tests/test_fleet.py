@@ -316,5 +316,54 @@ class Server(unittest.TestCase):
                 admin.cmd_build_retry(SimpleNamespace(hosts=["ws1"]))
 
 
+
+class PostQuantumRecoveryKeys(unittest.TestCase):
+    """age can't mix post-quantum and classic keys: a recovery key is post-quantum only
+    when every admin's key is, and classic (as before) otherwise."""
+    CLASSIC = "age1" + "q" * 58
+    PQ = "age1pq1" + "q" * 1900
+
+    def repo(self, *keys):
+        from mos_fleet.repo import Repo
+        r = Repo.__new__(Repo)
+        people = {f"a{i}": {"age_recipient": k} if k else {} for i, k in enumerate(keys)}
+        r.admins = lambda: people
+        return r
+
+    def test_both_kinds_of_key_are_valid(self):
+        from mos_fleet.repo import AGE_RE, is_pq
+        self.assertTrue(AGE_RE.fullmatch(self.CLASSIC) and AGE_RE.fullmatch(self.PQ))
+        self.assertFalse(AGE_RE.fullmatch("age1pq1short"))
+        self.assertTrue(is_pq(self.PQ))
+        self.assertFalse(is_pq(self.CLASSIC))
+
+    def test_every_admin_post_quantum(self):
+        self.assertEqual(self.repo(self.PQ, self.PQ, None).recipients(), ([self.PQ, self.PQ], []))
+
+    def test_classic_admins_unchanged(self):
+        self.assertEqual(self.repo(self.CLASSIC, None).recipients(), ([self.CLASSIC], []))
+
+    def test_mixed_stays_classic_and_names_who_is_left_out(self):
+        self.assertEqual(self.repo(self.CLASSIC, self.PQ).recipients(), ([self.CLASSIC], ["a1"]))
+
+    @unittest.skipUnless(shutil.which("age-keygen") and shutil.which("age"), "needs age")
+    def test_admin_key_pq_keeps_the_old_key(self):
+        import subprocess
+        from mos_fleet import admin
+        with tempfile.TemporaryDirectory() as d, patch.object(admin, "ADMIN_KEY", f"{d}/admin.key"), \
+                patch.object(admin, "say"):
+            subprocess.run(["age-keygen", "-o", f"{d}/admin.key"], check=True, capture_output=True)
+            old = admin.age_recipient()
+            sealed = subprocess.run(["age", "-r", old], input=b"old-recovery", capture_output=True, check=True).stdout
+            admin.cmd_admin_key(SimpleNamespace(pq=True))
+            new = admin.age_recipient()
+            self.assertTrue(new.startswith("age1pq1"), new)
+            self.assertEqual(sorted(admin.admin_recipients()), sorted([old, new]))
+            opened = subprocess.run(["age", "-d", "-i", f"{d}/admin.key"], input=sealed, capture_output=True)
+            self.assertEqual(opened.stdout, b"old-recovery")
+            admin.cmd_admin_key(SimpleNamespace(pq=True))  # again: nothing added
+            self.assertEqual(len(admin.admin_recipients()), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

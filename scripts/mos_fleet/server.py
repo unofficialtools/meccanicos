@@ -582,7 +582,8 @@ def enroll(name):
         if not isinstance(files, dict) or not set(files) <= set(HOST_FILES) \
                 or not all(isinstance(v, str) and len(v) < 256 << 10 for v in files.values()):
             raise Fail("files: only " + ", ".join(HOST_FILES))
-        if not isinstance(rec, str) or len(rec) > 16 << 10 or (rec and not rec.startswith("-----BEGIN AGE ENCRYPTED FILE-----")):
+        # 256 KiB: a post-quantum admin key adds about 2 KiB (armored); a classic one 0.1.
+        if not isinstance(rec, str) or len(rec) > 256 << 10 or (rec and not rec.startswith("-----BEGIN AGE ENCRYPTED FILE-----")):
             raise Fail("recovery: an armored age file")
         if not isinstance(facts, dict) or len(dumps(facts)) > 256 << 10:
             raise Fail("facts: too big")

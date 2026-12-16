@@ -734,6 +734,7 @@ Symmetric encryption with 256-bit keys stays safe. Where MeccanicOS stands:
 | Unlock with a TPM or a FIDO2 key | the key is wrapped by the chip or the security key (symmetric) | **yes** |
 | SSH server, remote unlock at boot (port 2222), fleet server | only `mlkem768x25519-sha256` and `sntrup761x25519` hybrids | **yes**: clients older than OpenSSH 9.0 (2022) can't connect; `mos-config set security.ssh_pq_only off` lets them |
 | Fleet computers ↔ fleet server | the same, on the agent's and admins' connections | **yes** |
+| Fleet recovery keys (for the admins, on the server and the install stick) | age, for the admins' keys: post-quantum (ML-KEM-768 + X25519) when every admin's key is | **yes once every admin has a post-quantum key** (new ones are; older: `mos-fleet admin-key --pq`); computers installed before keep classic ones |
 | Fleet disk unlock with Tang | Tang's exchange uses elliptic curves; with a TPM the disk key needs **both** Tang and the TPM | **yes with a TPM**; Tang alone is **not** (new hosts need a TPM unless prepared with `--allow-tang-only`) |
 | Backups (`mos-backup`, restic) | AES-256 with a key from your password | **yes**; to the cloud, the connection is as good as the service's TLS |
 | Websites, downloads, updates (TLS) | OpenSSL 3.5 and the browser (Brave) offer ML-KEM | **when the site offers it too** |
