@@ -273,6 +273,12 @@ let
 in
 {
   services.ollama.enable = true; # loadModels = [ ] by default: nothing is downloaded
+  # The Vulkan build runs on any GPU with a Vulkan driver (Mesa's RADV/ANV/NVK,
+  # NVIDIA's own) and falls back to the CPU where there is none; Ollama skips
+  # lavapipe (Mesa's software Vulkan). +43 MiB over the CPU-only build, and
+  # nothing like ROCm's size. Integrated GPUs stay off unless
+  # OLLAMA_IGPU_ENABLE=1 (Ollama's own default).
+  services.ollama.package = pkgs.ollama-vulkan;
   systemd.services.ollama.wantedBy = lib.mkForce [ ]; # don't start at boot
 
   # The person at the computer may start Ollama (mos-ai, the command bar).

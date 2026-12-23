@@ -323,6 +323,24 @@ password) and listens on `localhost:11434`; it is not started at boot. Add
 `/no_think` to a Qwen3 prompt to skip its reasoning step (much faster on a CPU).
 On a live stick without a persistent home, downloaded models are lost at shutdown.
 
+**On a GPU.** Ollama is the Vulkan build, so it runs on any graphics card with a
+Vulkan driver (AMD and Intel through Mesa, NVIDIA through its own driver or NVK)
+and falls back to the CPU where there is none. Mesa's software Vulkan (lavapipe)
+is never used: it would be slower than the CPU. **Integrated GPUs are skipped**
+(Ollama's default: most are no faster than the CPU and share its memory). Turn
+them on where they help, such as an AMD Ryzen AI Max (Strix Halo), in your
+`local.nix`:
+
+```nix
+systemd.services.ollama.environment.OLLAMA_IGPU_ENABLE = "1";
+```
+
+An integrated GPU borrows system memory, by default up to half of it; a larger
+reserve in the firmware (UMA frame buffer), or `ttm.pages_limit` in
+`boot.kernelParams`, lets it hold bigger models. `ollama ps` shows where a loaded
+model runs (`100% GPU` or `100% CPU`), and `journalctl -u ollama -b | grep
+"inference compute"` which device Ollama picked.
+
 ### The terminal
 
 Bash with an orange prompt (`user@host`, folder and git branch); `Ctrl+R`

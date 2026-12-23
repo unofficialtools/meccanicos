@@ -102,7 +102,7 @@ Gate with `lib.mkIf pkgs.stdenv.hostPlatform.isx86` (as
 | `branding.nix`, `menu.nix` | No `office` entry (OnlyOffice) and no OnlyOffice dark-theme step at login; no `nvidia-settings` (`gpu`). |
 | `python.nix` | The aarch64 python-build-standalone file, chosen by `hostPlatform`. |
 | `browser.nix` | Recheck the GPU flags (`--enable-unsafe-swiftshader`, `--ignore-gpu-blocklist`) on the Pi's V3D GPU. |
-| `ai.nix` | Ollama runs on the CPU only: suggest small models (1–3 B parameters); `mos-ai-setup` should say so and check free memory. |
+| `ai.nix` | Ollama runs on the CPU only (the Vulkan build also works on aarch64, but the Pi's V3D is an integrated GPU, which Ollama skips): suggest small models (1–3 B parameters); `mos-ai-setup` should say so and check free memory. |
 | `installed.nix` | Boot, disk layout, hibernation and unlock change (sections 3 and 6). |
 | `branding-boot.nix`, `iso.nix`, `installer.nix` | Not used (no ISO, no GRUB/syslinux). |
 | `vault.nix` | The USB vault works as is (any USB stick plugged into the Pi). |
