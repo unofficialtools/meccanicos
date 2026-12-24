@@ -33,13 +33,11 @@ nixpkgs_rev() {
         '(builtins.fromJSON (builtins.readFile ./flake.lock)).nodes.nixpkgs.locked.rev' | cut -c1-12
 }
 
-# Today's date goes into the ISO (file name, /etc/os-release) and, with the
-# time, into /etc/meccanicos/version; see flake.nix.
-now=$(date -u +%Y%m%d%H%M)
-export MECCANICOS_BUILD_DATE=${MECCANICOS_BUILD_DATE:-${now:0:8}}
-export MECCANICOS_BUILD_TIME=${MECCANICOS_BUILD_TIME:-${now:8:4}}
-# ...and which release: the v* tag on this commit when nothing is changed, else
-# the branch (main), made fit for /etc/os-release.
+# Which release the ISO says it is (file name, /etc/os-release): the v* tag on
+# this commit when nothing is changed, else the branch (main), made fit for
+# /etc/os-release. Built as the flake's lib.iso "<name>" from the commit,
+# pinned, so it stays pure; its date and time are the commit's. With
+# uncommitted changes there is no commit to pin: then .#iso, named "dev".
 release_name() {
     local tag
     if [[ -z $(git status --porcelain) ]] && tag=$(git tag --points-at HEAD --list 'v*' | sort -V | tail -n1) && [[ -n $tag ]]; then
@@ -49,7 +47,6 @@ release_name() {
     fi
 }
 MECCANICOS_RELEASE=${MECCANICOS_RELEASE:-$(release_name)}
-export MECCANICOS_RELEASE
 
 # Build, then copy the ISO to dist/ with the first 8 hex digits of its own
 # SHA-256 in the name:
@@ -59,7 +56,13 @@ build_iso() {
     start=$(date +%s)
     # No ./result link: in a synced folder (Dropbox) a link made on two
     # computers turns into "result (… conflicted copy …)". dist/ has the ISO.
-    out=$(nix build ".#$attr" -L --impure --no-link --print-out-paths)
+    if [[ $attr == iso && -z $(git status --porcelain) ]]; then
+        out=$(nix build -L --no-link --print-out-paths --expr \
+            "(builtins.getFlake \"git+file://$PWD?rev=$(git rev-parse HEAD)\").lib.iso \"$MECCANICOS_RELEASE\"")
+    else
+        [[ $attr != iso ]] || echo "[iso] uncommitted changes: no commit to pin, so the ISO is named dev" >&2
+        out=$(nix build ".#$attr" -L --no-link --print-out-paths)
+    fi
     echo "[iso] built in $((($(date +%s) - start) / 60)) min"
     src=$(echo "$out"/iso/*.iso)
     echo "[iso] hashing $src"

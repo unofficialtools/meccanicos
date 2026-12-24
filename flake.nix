@@ -39,44 +39,20 @@
       };
       # --------------------------------------------------------------------
 
-      # Build date (YYYYMMDD) and time, for /etc/meccanicos/version.
-      # `./start iso` passes today's date (MECCANICOS_BUILD_DATE, needs --impure);
-      # a plain `nix build .#iso` uses the date of the last commit.
-      buildDate =
-        let
-          env = builtins.getEnv "MECCANICOS_BUILD_DATE";
-        in
-        if env == "" then
-          builtins.substring 0 8 (self.lastModifiedDate or "19700101")
-        else if builtins.match "[0-9]{8}" env != null then
-          env
+      # The date (YYYYMMDD) and time (HHMM, UTC) in /etc/meccanicos/version:
+      # those of the commit, never the clock, so building a commit twice gives
+      # the same ISO.
+      buildDate = builtins.substring 0 8 (self.lastModifiedDate or "19700101");
+      buildTime = builtins.substring 8 4 (self.lastModifiedDate or "197001010000");
+      # Which release an ISO is (its name, /etc/os-release, /etc/meccanicos/version):
+      # "dev" for `nix build .#iso`; the release workflow and `./start iso` build
+      # lib.iso "<tag>" from the commit, pinned (see lib.iso below).
+      checkRelease =
+        name:
+        if builtins.match "[a-z0-9._-]+" name != null then
+          name
         else
-          throw "MECCANICOS_BUILD_DATE must be YYYYMMDD, got '${env}'";
-      # ...and the time (HHMM, UTC), for /etc/meccanicos/version: MECCANICOS_BUILD_TIME,
-      # else the time of the last commit.
-      buildTime =
-        let
-          env = builtins.getEnv "MECCANICOS_BUILD_TIME";
-        in
-        if env == "" then
-          builtins.substring 8 4 (self.lastModifiedDate or "197001010000")
-        else if builtins.match "[0-9]{4}" env != null then
-          env
-        else
-          throw "MECCANICOS_BUILD_TIME must be HHMM, got '${env}'";
-      # Which release this is (ISO name, /etc/os-release, /etc/meccanicos/version):
-      # the release workflow passes its tag (v2026-10-16) as MECCANICOS_RELEASE,
-      # `./start iso` the tag or the branch; else "dev".
-      release =
-        let
-          env = builtins.getEnv "MECCANICOS_RELEASE";
-        in
-        if env == "" then
-          "dev"
-        else if builtins.match "[a-z0-9._-]+" env != null then
-          env
-        else
-          throw "MECCANICOS_RELEASE must be lowercase letters, digits, '.', '_' or '-', got '${env}'";
+          throw "a release name is lowercase letters, digits, '.', '_' or '-', got '${name}'";
       # ...and its commit (with -dirty when built from uncommitted changes).
       commit = self.shortRev or self.dirtyShortRev or "unknown";
 
@@ -357,27 +333,30 @@
           '';
 
       # The live USB system, carrying the prebuilt installed system.
-      live = lib.nixosSystem {
-        specialArgs = {
-          inherit
-            distro
-            buildDate
-            buildTime
-            release
-            commit
-            readmePdf
-            ;
-          installedSystem = installed.config.system.build.toplevel;
-          inherit etcNixos;
-          flakeCommit = commit;
+      mkLive =
+        release:
+        lib.nixosSystem {
+          specialArgs = {
+            inherit
+              distro
+              buildDate
+              buildTime
+              commit
+              readmePdf
+              ;
+            release = checkRelease release;
+            installedSystem = installed.config.system.build.toplevel;
+            inherit etcNixos;
+            flakeCommit = commit;
+          };
+          modules = common ++ [
+            ./modules/redistributable.nix
+            ./modules/iso.nix
+            ./modules/branding-boot.nix
+            ./modules/installer.nix
+          ];
         };
-        modules = common ++ [
-          ./modules/redistributable.nix
-          ./modules/iso.nix
-          ./modules/branding-boot.nix
-          ./modules/installer.nix
-        ];
-      };
+      live = mkLive "dev";
       # The live system that films the tutorial video (never shipped).
       recorder = live.extendModules { modules = [ ./modules/tutorial-recorder.nix ]; };
     in
@@ -387,7 +366,15 @@
       };
 
       # For an installed computer's /etc/nixos/flake.nix (see mkInstalled).
-      lib = { inherit mkInstalled mkFleet; };
+      lib = {
+        inherit mkInstalled mkFleet;
+        # The ISO of a release, named after it (v2026-10-16). Pure, from the
+        # commit itself, never the clock or the environment:
+        #   nix build --expr '(builtins.getFlake "github:unofficialtools/meccanicos/<commit>").lib.iso "v2026-10-16"'
+        # (./start iso and the release workflow use git+file://…?rev=<commit>).
+        # The same commit and name always give the same ISO.
+        iso = release: (mkLive release).config.system.build.isoImage;
+      };
 
       packages.${system} = {
         iso = self.nixosConfigurations.live.config.system.build.isoImage; # nix build .#iso

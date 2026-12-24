@@ -113,7 +113,18 @@ ISO names carry the release, its NixOS version, the commit it was built from and
 start of the ISO's own SHA-256, e.g.
 `meccanicos-v2026-10-16-26.05-x86_64-linux-git5b31f5e-sha1a2b3c4d.iso`. A running
 system shows the release as `IMAGE_VERSION` in `/etc/os-release`, and the release,
-commit and build time in `/etc/meccanicos/version` (System Info shows it too).
+commit and its date in `/etc/meccanicos/version` (System Info shows it too).
+The build is pure (no `--impure`, nothing from the clock or the environment):
+the same commit and release name always give the same ISO, so anyone can
+rebuild a release (from the first one built this way, after v2026-12-22) and compare it
+with the published `SHA256SUMS`:
+
+```bash
+tag=v2026-12-30   # the release to check
+rev=$(git ls-remote https://github.com/unofficialtools/meccanicos "refs/tags/$tag^{}" | cut -f1)
+nix build --expr "(builtins.getFlake \"github:unofficialtools/meccanicos/$rev\").lib.iso \"$tag\""
+sha256sum result/iso/*.iso
+```
 
 MeccanicOS contains only freely redistributable software (see [Licensing](#10-licensing)),
 so you may share any ISO you build.
@@ -860,9 +871,10 @@ Options you can set in any module (or `/etc/nixos/local.nix`):
 | `meccanicos.hibernate` | `true` | RAM-sized swap file on the encrypted disk, for hibernation (installed system) |
 | `meccanicos.remoteUnlock` | on after `mos-unlock remote` | SSH server on port 2222 at boot to type the disk password remotely (installed system) |
 
-Build output: `nix build .#iso`. A plain `nix build` stamps the ISO with the last commit's date and leaves it in `result/iso/`;
-`./start iso` stamps today's date (`MECCANICOS_BUILD_DATE=YYYYMMDD`, via `--impure`) and copies
-it to `dist/` with its hash in the name.
+Build output: `nix build .#iso` leaves the ISO in `result/iso/`, named `dev` and stamped with the
+last commit's date. `./start iso` names it after the commit's `v*` tag (else the branch) by building
+`lib.iso "<name>"` from the commit, pinned (see `flake.nix`), and copies it to `dist/` with its hash
+in the name; with uncommitted changes there is no commit to pin, and it is named `dev`.
 
 <details>
 <summary>Project layout</summary>

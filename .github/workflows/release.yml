@@ -53,12 +53,15 @@ jobs:
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Build the ISO
         # The tag (v2026-10-16) goes into the ISO's name and /etc/os-release,
-        # with the commit and today's date and time into /etc/meccanicos/version
+        # with the commit and its date and time into /etc/meccanicos/version
         # (see flake.nix). Run by hand (workflow_dispatch): the branch's name.
+        # Pure (lib.iso in flake.nix): the commit, pinned, and the name; the
+        # date is the commit's. So this commit builds to the same ISO anywhere,
+        # any day, and anyone can check a release against its SHA256SUMS.
         run: |
-          now=$(date -u +%Y%m%d%H%M)
-          MECCANICOS_RELEASE=$GITHUB_REF_NAME MECCANICOS_BUILD_DATE=${now:0:8} MECCANICOS_BUILD_TIME=${now:8:4} \
-            nix build -L --impure .#iso --out-link iso
+          name=$(printf '%s\n' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._\n-' '-')
+          nix build -L --out-link iso --expr \
+            "(builtins.getFlake \"git+file://$PWD?rev=$GITHUB_SHA&shallow=1\").lib.iso \"$name\""
       - name: Split into parts (GitHub release files must be under 2 GB)
         run: |
           set -euo pipefail
