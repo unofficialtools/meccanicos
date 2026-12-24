@@ -32,6 +32,9 @@
       fleet's logs; the installer suggesting the matching `nixos-hardware` module (DMI
       vendor/model) in `local.nix`.
 
+- [ ] **X server 26.1 arrives with nixos-27.05** (decided December 2026: no override
+      before then): the checks in `modules/drivers/README.md`, "X server 26.1".
+
 ## Ideas
 - [x] Installed systems follow the MeccanicOS repository's latest release: `mos-upgrade`
       (`/etc/nixos` keeps only your files; `lib.mkInstalled` in `flake.nix`)
