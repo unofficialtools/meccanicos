@@ -189,6 +189,29 @@ if [[ -n $to && $to != "$(following)" ]]; then
         { echo "mos-upgrade: could not change what $DEST/flake.nix follows (its meccanicos url)" >&2; exit 1; }
     echo "From now on following $(what "$to")."
 fi
+# Installed before 2026-12: flake.nix had its own rigx input, unpinned, and
+# meccanicos's rigx followed it, so every update moved rigx to its newest commit.
+# Now rigx comes with meccanicos, as the release's flake.lock pins it. Only that
+# exact block is taken out: a rigx input changed by hand stays.
+if grep -q '^ *url = "github:unofficialtools/rigx"; *$' "$DEST/flake.nix"; then
+    awk '
+        /^ *rigx = \{ *$/ { held = $0 "\n"; inside = 1; next }
+        inside { held = held $0 "\n"
+                 if ($0 ~ /^ *\}; *$/) { inside = 0
+                     if (held !~ /url = "github:unofficialtools\/rigx";\n/ ||
+                         held !~ /inputs\.nixpkgs\.follows = "nixpkgs";\n/ ||
+                         split(held, l, "\n") != 5) printf "%s", held
+                     held = "" }
+                 next }
+        /^ *inputs\.rigx\.follows = "rigx"; *$/ { next }
+        { print }
+        END { printf "%s", held }
+    ' "$DEST/flake.nix" >"$SAVED/flake.nix.new"
+    if ! grep -q 'rigx' "$SAVED/flake.nix.new"; then
+        cp "$SAVED/flake.nix.new" "$DEST/flake.nix"
+        echo "rigx now comes with $NAME, pinned by its release (it was following rigx's newest commit)."
+    fi
+fi
 echo "Downloading the newest $NAME and NixOS packages..."
 if ! nix flake update --flake "$DEST"; then
     echo "mos-upgrade: could not download the newest (offline?). Nothing changed." >&2

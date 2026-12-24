@@ -789,9 +789,9 @@ Commits to `main` reach no one until they are released.
 | Clean-ups | automatic: old system versions and unused packages weekly (older than 30 days); crash dumps — only the newest is kept |
 
 Updates (`mos-upgrade`, and the weekly automatic ones) bring both the newest **MeccanicOS**
-release (tools, settings, fixes), the newest **packages** of its NixOS release and the newest
-rigx, as one
-rebuild: `nix flake update` in `/etc/nixos`, then `nixos-rebuild`. If the rebuild fails, the
+release (tools, settings, fixes) and the newest **packages** of its NixOS release, as one
+rebuild (rigx comes with the release, at the commit its `flake.lock` pins): `nix flake update`
+in `/etc/nixos`, then `nixos-rebuild`. If the rebuild fails, the
 previous `flake.lock` is put back; the previous system stays in the boot menu. When a release
 moves to a newer NixOS (26.05 → 26.11), `mos-upgrade` follows it. What `/etc/nixos/flake.nix`
 follows is the end of its `meccanicos` url (`…/meccanicos/latest`); `mos-upgrade --to` changes it,

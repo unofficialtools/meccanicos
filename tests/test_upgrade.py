@@ -15,6 +15,35 @@ OLD_LOCK = {"nodes": {"meccanicos": {"original": {"owner": "o", "repo": "r"}, "l
 NEW_LOCK = {"nodes": {"meccanicos": {"original": {"owner": "o", "repo": "r"}, "locked": {"rev": "b" * 40}},
                       "nixpkgs": {"original": {"ref": "nixos-26.05"}}}}
 FLAKE = '{ inputs.meccanicos.url = "github:o/r/latest"; }\n'
+# /etc/nixos/flake.nix as installers wrote it until 2026-12 (its rigx url at @RIGX@),
+# and what mos-upgrade makes of it.
+OLD_FLAKE = """{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    rigx = {
+      url = "@RIGX@";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    meccanicos = {
+      url = "github:o/r/latest";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.rigx.follows = "rigx";
+    };
+  };
+  outputs = { meccanicos, ... }: { };
+}
+"""
+NEW_FLAKE = """{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    meccanicos = {
+      url = "github:o/r/latest";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+  outputs = { meccanicos, ... }: { };
+}
+"""
 # nix flake update writes $FAKE_NEW_LOCK; the rest answers as little as it can.
 NIX = """#!/bin/sh
 echo "nix $*" >>"$FAKE_LOG"
@@ -95,6 +124,29 @@ class Upgrade(unittest.TestCase):
         self.assertEqual(json.loads(self.read("flake.lock.previous")), OLD_LOCK)  # for mos-updates
         self.assertFalse(os.path.exists(os.path.join(self.dest, "flake.nix.previous")))
         self.assertEqual(self.leftovers(), [])
+
+    def test_the_old_unpinned_rigx_input_is_taken_out(self):
+        # What installers wrote until 2026-12 (flake.nix: etcNixos).
+        old = OLD_FLAKE.replace("@RIGX@", "github:unofficialtools/rigx")
+        self.write("flake.nix", old)
+        r = self.run_()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("rigx now comes with", r.stdout)
+        self.assertEqual(self.read("flake.nix"), NEW_FLAKE)
+
+    def test_a_rigx_input_changed_by_hand_stays(self):
+        mine = OLD_FLAKE.replace("@RIGX@", "github:unofficialtools/rigx/v0.11.0")
+        self.write("flake.nix", mine)
+        r = self.run_()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read("flake.nix"), mine)
+
+    def test_a_failed_build_puts_the_rigx_input_back(self):
+        old = OLD_FLAKE.replace("@RIGX@", "github:unofficialtools/rigx")
+        self.write("flake.nix", old)
+        r = self.run_(rebuild=1)
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.read("flake.nix"), old)
 
     def test_ssh_in_use_stays_on(self):
         with open(os.path.join(self.tmp.name, "authorized_keys"), "w") as fh:

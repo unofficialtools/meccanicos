@@ -5,9 +5,13 @@
     # Pin to the current NixOS stable release. Bump this (and run
     # `nix flake update`) to move to a newer release.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    # rigx: Nix-backed declarative build system (rigx.toml)
+    # rigx: Nix-backed declarative build system (rigx.toml). Pinned to a commit,
+    # by hand: `nix flake update` never moves it (rigx's own `stable` tag lags
+    # its releases). To bump: a commit (or v* tag) of github:unofficialtools/rigx
+    # here, then `nix flake update rigx`. Installed systems and fleets take rigx
+    # from this repository's flake.lock, so they move only with a release.
     rigx = {
-      url = "github:unofficialtools/rigx";
+      url = "github:unofficialtools/rigx/7fbc60dc2405385bfea7c0cce8006129005cfd1d"; # 0.13.0 + fixes
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -268,14 +272,10 @@
             {
               inputs = {
                 nixpkgs.url = "github:NixOS/nixpkgs/${repoLock.nodes.nixpkgs.original.ref}";
-                rigx = {
-                  url = "github:${repoLock.nodes.rigx.original.owner}/${repoLock.nodes.rigx.original.repo}";
-                  inputs.nixpkgs.follows = "nixpkgs";
-                };
+                # rigx comes with meccanicos, as its flake.lock pins it.
                 meccanicos = {
                   url = "github:${github}/latest";
                   inputs.nixpkgs.follows = "nixpkgs";
-                  inputs.rigx.follows = "rigx";
                 };
               };
               outputs =
@@ -292,13 +292,12 @@
               root.inputs = {
                 meccanicos = "meccanicos";
                 nixpkgs = "nixpkgs";
-                rigx = "rigx";
               };
               inherit (repoLock.nodes) nixpkgs;
               meccanicos = {
                 inputs = {
                   nixpkgs = [ "nixpkgs" ];
-                  rigx = [ "rigx" ];
+                  rigx = "rigx";
                 };
                 locked = {
                   type = "github";
@@ -312,8 +311,12 @@
                   ref = "latest";
                 };
               };
+              # Its nixpkgs follows meccanicos's, which follows ours.
               rigx = repoLock.nodes.rigx // {
-                inputs.nixpkgs = [ "nixpkgs" ];
+                inputs.nixpkgs = [
+                  "meccanicos"
+                  "nixpkgs"
+                ];
               };
             };
           };
