@@ -52,6 +52,7 @@ ACCEPTED = os.path.join(STATE, "accepted")  # the server has let it in once: it 
 CURSOR = os.path.join(STATE, "log.cursor")
 JOBS_SEEN = os.path.join(STATE, "jobs.seen")  # jobs received: one sent again isn't run again
 SYSTEM_PROFILE = "/nix/var/nix/profiles/system"
+SKIPPED = "/var/lib/meccanicos/boot-skipped"  # "NUMBER SYSTEM": failed to start 3 times (boot-fallback.nix)
 
 
 def log(text):
@@ -117,6 +118,7 @@ class Agent:
         self.want = None  # (system, rev) the server says
         self.deploying = threading.Lock()
         self.failed = set()  # systems that failed to switch: not retried by themselves
+        self.told = set()  # of those that failed to start, the ones the server was told about
         self.pending = {}  # passwd requests: req -> [Event, result]
         self.req = 0
         self.cursor_sent = None
@@ -297,6 +299,14 @@ class Agent:
             s, rev = m.get("system"), m.get("rev")
             if isinstance(s, str) and SYSTEM_RE.fullmatch(s):
                 self.want = (s, rev if isinstance(rev, str) else None)
+                # It was tried and didn't start: don't put it back until asked (mos-fleet switch).
+                if s != current_system() and s in (read(SKIPPED, 4096) or "").split()[1:]:
+                    self.failed.add(s)
+                    if s not in self.told:
+                        self.told.add(s)
+                        self.try_send({"t": "deploy", "state": "failed", "system": s, "rev": self.want[1],
+                                       "output": "the new system failed to start 3 times: this computer went back "
+                                                 "to the one before; mos-fleet switch tries it again"})
                 if s != current_system() and s not in self.failed:
                     self.deploy()
         elif t == "passwords":

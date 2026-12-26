@@ -33,7 +33,7 @@ SYSTEM = "/nix/store/" + "a" * 32 + "-nixos-system-ws1-26.05"
 def new_agent():
     a = ag.Agent.__new__(ag.Agent)
     a.cfg = {"server": "hq", "interval": 300}
-    a.proc, a.want, a.failed, a.pending, a.req = None, (SYSTEM, None), set(), {}, 0
+    a.proc, a.want, a.failed, a.told, a.pending, a.req = None, (SYSTEM, None), set(), set(), {}, 0
     a.wlock, a.deploying, a.pw_lock = threading.Lock(), threading.Lock(), threading.Lock()
     a.cursor_sent, a.restart, a.was_refused = None, False, False
     a.sent = []
@@ -88,6 +88,25 @@ class Deploy(unittest.TestCase):
         a, ok, _ = self.deploy(0, running=False)
         self.assertFalse(ok)
         self.assertFalse(a.restart)
+
+
+class Fallback(unittest.TestCase):
+    def test_a_system_that_did_not_start_is_not_put_back(self):
+        a = new_agent()
+        with patch.object(ag, "read", return_value=f"12 {SYSTEM}\n"), patch.object(a, "deploy") as deploy, \
+                patch.object(ag, "current_system", return_value="/nix/store/old"):
+            a.handle({"t": "desired", "system": SYSTEM, "rev": None})
+            a.handle({"t": "desired", "system": SYSTEM, "rev": None})
+        deploy.assert_not_called()
+        self.assertEqual([m["state"] for m in a.sent], ["failed"])  # said once
+        self.assertIn("failed to start 3 times", a.sent[0]["output"])
+
+    def test_another_system_is_deployed(self):
+        a = new_agent()
+        with patch.object(ag, "read", return_value="12 /nix/store/other\n"), patch.object(a, "deploy") as deploy, \
+                patch.object(ag, "current_system", return_value="/nix/store/old"):
+            a.handle({"t": "desired", "system": SYSTEM, "rev": None})
+        deploy.assert_called_once()
 
 
 class FakeJournal:

@@ -504,11 +504,19 @@ in
       pkgs.coreutils
     ];
     script = ''
+      seen="''${XDG_CACHE_HOME:-$HOME/.cache}/meccanicos/update-notified"
+      mkdir -p "''${seen%/*}"
+      # A version that didn't start (boot-fallback.nix): say so, once.
+      skipped=$(cat /var/lib/meccanicos/boot-skipped 2>/dev/null || true)
+      if [ -n "$skipped" ]; then
+        [ "$(cat "$seen-skipped" 2>/dev/null)" = "$skipped" ] ||
+          notify-send -i dialog-warning -t 0 "UPDATE // DID NOT START" \
+            "The newest version failed to start 3 times. This is the one before it, and it works. Details: Updates."
+        echo "$skipped" > "$seen-skipped"
+      fi
       next=$(readlink -f /nix/var/nix/profiles/system)
       now=$(readlink -f /run/current-system)
       [ "$next" != "$now" ] || exit 0
-      seen="''${XDG_CACHE_HOME:-$HOME/.cache}/meccanicos/update-notified"
-      mkdir -p "''${seen%/*}"
       [ "$(cat "$seen" 2>/dev/null)" = "$next" ] && exit 0
       notify-send -i system-software-update -t 0 "UPDATE // READY" \
         "Restart the computer to finish updating ${distro.name}."

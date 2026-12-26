@@ -119,6 +119,7 @@
             common
             ++ [
               ./modules/installed.nix
+              ./modules/boot-fallback.nix
               ./modules/settings.nix
               # Fleet management (experimental): a managed machine (fleet.toml)
               # and the fleet server (fleet-server.toml). Off without those files.

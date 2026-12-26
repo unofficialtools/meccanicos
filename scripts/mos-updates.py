@@ -37,6 +37,7 @@ REPO = os.environ.get("MECCANICOS_REPO", "https://github.com/unofficialtools/mec
 ROOT = os.environ.get("MECCANICOS_ROOT", "")  # testing: read /etc, /nix, /run under this folder
 NIXOS_DIR = ROOT + os.environ.get("MECCANICOS_NIXOS_DIR", "/etc/nixos")
 PROFILES = ROOT + "/nix/var/nix/profiles"
+SKIPPED = ROOT + "/var/lib/meccanicos/boot-skipped"  # written by mos-boot-fallback
 UNKNOWN = "unknown"
 
 
@@ -119,6 +120,13 @@ def profile_gen(link):
         return gen_number(os.readlink(link))
     except OSError:
         return None
+
+
+def skipped():
+    """The number of the system that failed to start 3 times and was given up for
+    the one before (modules/boot-fallback.nix), or None."""
+    n = read(SKIPPED).split(" ")[0]
+    return int(n) if n.isdigit() else None
 
 
 def auto_updates():
@@ -244,6 +252,9 @@ def report():
         ]
         if gens and nxt is not None and os.path.realpath(os.path.join(PROFILES, "system")) != current:
             lines.append(f"{'Waiting':<11} a newer system is ready: restart to use it")
+        if skipped() is not None:
+            lines.append(f"{'Skipped':<11} system {skipped()} failed to start 3 times, so the one before it runs;")
+            lines.append(f"{'':<11} the next update replaces it (to try it again: mos-rebuild)")
         lines.append("")
         lines += [
             Action("Check for updates", ["mos-upgrade", "--check"], f"yours and the newest {NAME} (changes nothing)"),
@@ -266,6 +277,8 @@ def report():
                 mark.append("running")
             if g["n"] == nxt:
                 mark.append("next start")
+            if g["n"] == skipped():
+                mark.append("did not start")
             undo.append(f"{g['n']:>4}  {when(g['time'])}  {NAME} {g['build']:<22} NixOS {g['nixos']}"
                         + (f"  ← {', '.join(mark)}" if mark else ""))
         if len(gens) > 6:

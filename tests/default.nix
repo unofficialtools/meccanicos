@@ -384,9 +384,13 @@ in
           machine = create_machine(start_command(hdd), name="installed")
           machine.start()
           machine.wait_for_console_text("assphrase for")
+          machine.sleep(150)  # waiting at the prompt is not a failed start (boot-fallback.nix)
           machine.send_console("luks-test-pass-sixteen\n")
           machine.wait_for_unit("multi-user.target")
           machine.wait_for_unit("display-manager.service")
+          machine.wait_for_unit("systemd-bless-boot.service")
+          machine.succeed("ls /boot/loader/entries >&2; ls /boot/loader/entries | grep >/dev/null '^nixos-'")
+          machine.fail("ls /boot/loader/entries | grep >/dev/null -F +")  # its counter is gone: good
 
       with subtest("user, sudo, SSH policy, settings"):
           machine.succeed("id tester | grep >/dev/null wheel")
@@ -465,6 +469,30 @@ in
           machine.send_console("luks-test-pass-sixteen\n")
           machine.wait_for_unit("multi-user.target")
           machine.succeed("grep -q 'kept in RAM only' /dev/shm/hibernate-marker")  # resumed, not rebooted
+
+      with subtest("a new version that doesn't start is given up for the one before"):
+          good = machine.succeed("readlink -f /run/current-system").strip()
+          machine.succeed("cp ${./broken-system.nix} /tmp/broken-system.nix")
+          bad = machine.succeed(f"nix-build --no-out-link /tmp/broken-system.nix --argstr system {good}").strip()
+          machine.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {bad}")
+          machine.succeed(f"{bad}/bin/switch-to-configuration boot >&2")
+          machine.succeed("ls /boot/loader/entries >&2; ls /boot/loader/entries | grep >/dev/null -F +3.conf")
+          machine.succeed("cat /boot/loader/loader.conf >&2")
+          machine.shutdown()
+          # It goes to emergency mode before the disk password: 3 starts, each restarting by
+          # itself, then the version before asks for the password.
+          machine.start(allow_reboot=True)
+          for _ in range(3):
+              machine.wait_for_console_text("This new version did not start", timeout=300)
+          machine.wait_for_console_text("assphrase for", timeout=300)
+          machine.send_console("luks-test-pass-sixteen\n")
+          machine.wait_for_unit("multi-user.target")
+          machine.wait_for_unit("mos-boot-fallback.service")
+          machine.succeed("ls /boot/loader/entries >&2; ls /boot/loader/entries | grep >/dev/null -F +0-3.conf")
+          machine.succeed(f"test \"$(readlink -f /run/booted-system)\" = {good}")
+          machine.succeed(f"test \"$(readlink -f /nix/var/nix/profiles/system)\" = {good}")
+          machine.succeed(f"grep -qx '2 {bad}' /var/lib/meccanicos/boot-skipped")
+          machine.succeed("su - tester -c 'mos-updates status' | grep >/dev/null 'system 2 failed to start 3 times'")
       machine.shutdown()
     '';
   };

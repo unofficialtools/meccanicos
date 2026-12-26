@@ -542,7 +542,10 @@ shows everything that can change, in one place, and how to undo it:
   *Update at next restart* (`mos-upgrade --boot`). Every
   update keeps the system before it: *Go back to the previous system* lists them
   and switches back (`nixos-rebuild switch --rollback`); they are also in the
-  boot menu. On the live USB, the system is updated by writing a newer ISO
+  boot menu. A new version that fails to start 3 times is given up by itself: the
+  computer restarts into the one before, and *Updates* says so. (Waiting at the disk
+  password is one start, however long; turning the computer off there uses one up.
+  Off: `meccanicos.bootFallback = false;` in `local.nix`.) On the live USB, the system is updated by writing a newer ISO
   ([Updating the stick later](#updating-the-stick-later)).
 - **Your apps**: *Update all* (`apps update`) and *Undo the last change* (`apps undo`).
 
@@ -806,7 +809,8 @@ Updates (`mos-upgrade`, and the weekly automatic ones) bring both the newest **M
 release (tools, settings, fixes) and the newest **packages** of its NixOS release, as one
 rebuild (rigx comes with the release, at the commit its `flake.lock` pins): `nix flake update`
 in `/etc/nixos`, then `nixos-rebuild`. If the rebuild fails, the
-previous `flake.lock` is put back; the previous system stays in the boot menu. When a release
+previous `flake.lock` is put back; the previous system stays in the boot menu, and starts by
+itself if the new one fails to start 3 times. When a release
 moves to a newer NixOS (26.05 → 26.11), `mos-upgrade` follows it. What `/etc/nixos/flake.nix`
 follows is the end of its `meccanicos` url (`…/meccanicos/latest`); `mos-upgrade --to` changes it,
 and the weekly updates keep to it: on a release or a commit, only the NixOS packages move.

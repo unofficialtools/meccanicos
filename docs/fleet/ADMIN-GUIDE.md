@@ -363,7 +363,9 @@ a computer never runs the same job twice. `running` means it has it; a job
 that stays `running` may never finish (the computer was turned off).
 
 **A change broke something.** `git revert COMMIT && mos-fleet push`. On the
-computer itself, the boot menu still lists the previous systems.
+computer itself, the boot menu still lists the previous systems. One that
+fails to start 3 times goes back to the previous system by itself, reports the
+switch as failed, and doesn't take that system again until `mos-fleet switch`.
 
 **You can't reach the server** (lost SSH key, broken `people/` file): at the
 server's console, `mos-fleet server admin-key FILE`, then fix the repository
