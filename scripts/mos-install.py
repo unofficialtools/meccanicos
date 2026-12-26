@@ -1689,7 +1689,10 @@ def main():
         run(["cryptsetup", "close", MAPPER], check=False, quiet=True)
         input("\nPress Enter to close.")
         return 1
-    print(f"\n\033[1;32m{NAME} is installed.\033[0m Remove the USB stick and reboot.")
+    # The live system runs from the stick: without it, it can't even shut down
+    # (endless "SQUASHFS error: Failed to read block").
+    print(f"\n\033[1;32m{NAME} is installed.\033[0m Reboot now, with the USB stick still in.")
+    print("Remove the stick when the screen goes dark, not before: this system still runs from it.")
     if v.get("org"):
         # (Its secrets have left the stick: read just the method.)
         with open(os.path.join(v["org"], "corporate.config"), "rb") as fh:
@@ -1712,13 +1715,13 @@ def reboot():
     # `systemctl reboot` only queues the reboot: stay until the system goes
     # down, so the window doesn't just close; if it was refused, or nothing
     # happens, say so and force it (the new disk is already unmounted).
-    print("Rebooting…")
+    print("Rebooting… Remove the USB stick when the screen goes dark.")
     for cmd in (["systemctl", "reboot"], ["systemctl", "reboot", "--force"]):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode == 0:
             time.sleep(60)
         print(f"\033[1;31m{' '.join(cmd)} didn't reboot:\033[0m {(r.stderr or '').strip() or 'still running after a minute'}")
-    input("\nRemove the USB stick and restart the computer by hand. Press Enter to close.")
+    input("\nHold the power button until the computer is off, remove the USB stick, then turn it on. Press Enter to close.")
 
 
 if __name__ == "__main__":
