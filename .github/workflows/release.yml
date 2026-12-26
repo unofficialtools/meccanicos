@@ -46,7 +46,7 @@ jobs:
       id-token: write # the build provenance (attestation) of its files
       attestations: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-nix
         with:
           cachix-name: ${{ vars.CACHIX_CACHE }}
@@ -84,7 +84,7 @@ jobs:
             echo "::warning::MeccanicOS-README.pdf did not build; released without it"
           fi
           ls -lh dist
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: tools/mos-usb/go.mod
           cache: false  # mos-usb has no dependencies: nothing to cache
@@ -102,7 +102,7 @@ jobs:
       - name: Provenance (gh attestation verify FILE -R unofficialtools/meccanicos)
         if: startsWith(github.ref, 'refs/tags/')
         # Every file in SHA256SUMS, the joined ISO too: built here, from this commit.
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-checksums: dist/SHA256SUMS
       - name: Publish

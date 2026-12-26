@@ -29,7 +29,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck (every severity, as the NixOS build checks its scripts)
         run: shellcheck start scripts/*.sh branding/samples.sh
       - name: pyflakes
@@ -45,8 +45,8 @@ jobs:
       run:
         working-directory: tools/mos-usb
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: tools/mos-usb/go.mod
           cache: false  # mos-usb has no dependencies: nothing to cache
@@ -68,8 +68,8 @@ jobs:
   eval:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
         with:
           extra_nix_config: experimental-features = nix-command flakes
       - name: Evaluate everything (no building)
@@ -89,7 +89,7 @@ jobs:
       matrix:
         test: [live, install, ventoy, fleet]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-nix
         with:
           cachix-name: ${{ vars.CACHIX_CACHE }}
@@ -98,7 +98,7 @@ jobs:
         run: nix build -L .#checks.x86_64-linux.${{ matrix.test }} --out-link test-${{ matrix.test }}
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshots-${{ matrix.test }}
           path: test-${{ matrix.test }}/*.png
