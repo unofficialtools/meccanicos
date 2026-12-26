@@ -35,6 +35,14 @@
 - [ ] **X server 26.1 arrives with nixos-27.05** (decided December 2026: no override
       before then): the checks in `modules/drivers/README.md`, "X server 26.1".
 
+## Possible since NixOS 26.11
+- [ ] **Automatic fallback after a bad upgrade:** systemd-boot's boot counting
+      (`boot.loader.systemd-boot.bootCounting`): a version that fails to boot 3 times is
+      skipped for the previous one. Needs a VM test with a broken version, and waiting at
+      the disk password prompt must not use up attempts.
+- [ ] **Simpler language settings:** `i18n.imperativeLocale` in place of the workaround in
+      `modules/installed.nix` (it failed to evaluate in 26.05).
+
 ## Ideas
 - [x] Installed systems follow the MeccanicOS repository's latest release: `mos-upgrade`
       (`/etc/nixos` keeps only your files; `lib.mkInstalled` in `flake.nix`)

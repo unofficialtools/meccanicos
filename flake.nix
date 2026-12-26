@@ -4,7 +4,7 @@
   inputs = {
     # Pin to the current NixOS stable release. Bump this (and run
     # `nix flake update`) to move to a newer release.
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # rigx: Nix-backed declarative build system (rigx.toml). Pinned to a commit,
     # by hand: `nix flake update` never moves it (rigx's own `stable` tag lags
     # its releases). To bump: a commit (or v* tag) of github:unofficialtools/rigx

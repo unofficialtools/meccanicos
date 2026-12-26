@@ -2,7 +2,7 @@
 #  YOUR PACKAGE LIST
 #
 #  Everything listed here is baked into the ISO and works with no network.
-#  Find package names at https://search.nixos.org/packages (channel 26.05),
+#  Find package names at https://search.nixos.org/packages (channel 26.11),
 #  or offline with:  nix search nixpkgs <word>
 #
 #  Shell setup (bash, prompt, atuin, zoxide, fzf, eza, bat, xfce4-terminal, tldr,

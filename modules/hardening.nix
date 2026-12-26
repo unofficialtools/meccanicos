@@ -38,6 +38,10 @@ in
   };
 
   config = lib.mkIf config.meccanicos.hardening.enable {
+    # Drop packets whose source address wouldn't be answered through the
+    # interface they came in on. (NixOS 26.11 made "loose" the default.)
+    networking.firewall.checkReversePath = lib.mkDefault "strict";
+
     boot.kernel.sysctl = {
       # What the kernel shows: no kernel addresses, no kernel log for users.
       "kernel.kptr_restrict" = 2;
@@ -65,7 +69,7 @@ in
 
       # Network: no ICMP redirects or source routing (a router telling us
       # where to send traffic), SYN-flood cookies. Reverse-path filtering is
-      # the firewall's (networking.firewall.checkReversePath).
+      # the firewall's (checkReversePath, above).
       "net.ipv4.conf.all.accept_redirects" = 0;
       "net.ipv4.conf.default.accept_redirects" = 0;
       "net.ipv4.conf.all.secure_redirects" = 0;

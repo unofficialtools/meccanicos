@@ -69,7 +69,6 @@
   # EndeavourOS doesn't ship it either.
   boot.supportedFilesystems.zfs = lib.mkForce false;
   boot.plymouth.enable = true;
-  boot.initrd.systemd.enable = true;
 
   # The live system lives in RAM + squashfs; no swap, no LUKS at boot.
   swapDevices = lib.mkImageMediaOverride [ ];
@@ -281,5 +280,5 @@
   ];
 
   # Unfree only when redistributable (firmware + NVIDIA, like EndeavourOS): redistributable.nix
-  system.stateVersion = "26.05";
+  system.stateVersion = "26.11";
 }

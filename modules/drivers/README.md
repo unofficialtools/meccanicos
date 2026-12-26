@@ -45,7 +45,7 @@ which packages.
 
 ## At each NixOS release
 
-When `flake.nix` moves to a new `nixos-YY.05`, by hand, besides
+When `flake.nix` moves to a new NixOS release (`nixos-YY.05`, `nixos-YY.11`), by hand, besides
 `./start drivers-check`:
 
 - **NVIDIA:** is `nvidiaPackages.stable` still the right branch? Does the

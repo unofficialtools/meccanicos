@@ -20,7 +20,7 @@
 let
   inherit (import ./not-root.nix) notRoot;
   defaultModel = "qwen3:4b"; # ~2.5 GB; smaller: qwen3:1.7b
-  modelsDir = config.services.ollama.models; # /var/lib/ollama/models (the service's own)
+  modelsDir = config.services.ollama.modelsDir; # /var/lib/ollama/models (the service's own)
 
   # Start Ollama if it isn't running, and wait until it answers.
   startOllama = ''

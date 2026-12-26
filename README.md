@@ -9,7 +9,7 @@
 
 <p align="center"><a href="https://github.com/unofficialtools/meccanicos/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/unofficialtools/meccanicos/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main: passing or failing"></a></p>
 
-**A keyboard-first Linux you carry on a USB stick** — built on NixOS 26.05 with
+**A keyboard-first Linux you carry on a USB stick** — built on NixOS 26.11 with
 XFCE, broad hardware support, AI chat, encrypted storage on the stick itself,
 and a one-page installer.
 
@@ -141,7 +141,7 @@ sudo systemctl restart nix-daemon
 
 git clone https://github.com/<you>/meccanicos && cd meccanicos
 ./start iso                   # first build: 30–90 min, mostly downloads
-ls -lh dist/                  # → meccanicos-main-26.05-x86_64-linux-git<commit>-sha<hash>.iso
+ls -lh dist/                  # → meccanicos-main-26.11-x86_64-linux-git<commit>-sha<hash>.iso
 ```
 
 ## 2. Write it to a USB stick
@@ -434,6 +434,9 @@ ImageMagick, poppler-utils (pdfunite, pdfseparate, pdftotext) · jq, yq, sqlite 
 ncdu, strace, lsof · tcpdump, nmap, mtr, dig · Podman (rootless, `docker` alias) ·
 [rigx](https://github.com/unofficialtools/rigx) · uv · restic · rclone (Dropbox, Google Drive, …; `mos-dropbox`) · Syncthing · and
 [more](packages.nix). Add your own in `packages.nix`, or with `apps` (below).
+
+Music software that uses JACK (Ardour, Guitarix, …) runs on PipeWire: start it with
+`pw-jack`, e.g. `pw-jack ardour`.
 
 ### More apps — `apps` (needs the internet)
 
@@ -853,7 +856,7 @@ the `corporate.config` that `mos-fleet host prepare` put on the stick.
 | What | Where |
 |---|---|
 | Name, live user, labels | `distro = { … }` in [`flake.nix`](flake.nix) |
-| Packages | [`packages.nix`](packages.nix) — names from [search.nixos.org](https://search.nixos.org/packages?channel=26.05) |
+| Packages | [`packages.nix`](packages.nix) — names from [search.nixos.org](https://search.nixos.org/packages?channel=26.11) |
 | Artwork | PNGs in [`branding/`](branding) (same names), or regenerate with `branding/generate.py --name YOURNAME` |
 | Theme, login screen, wallpaper | [`modules/branding.nix`](modules/branding.nix) |
 | Command bar, shortcuts, top bar | [`scripts/mos-ask.sh`](scripts/mos-ask.sh), [`modules/keyboard.nix`](modules/keyboard.nix) |

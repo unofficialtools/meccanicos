@@ -337,8 +337,8 @@ const NIXPKGS = {
 const nixpkgsLink = (name) => {
   const attr = NIXPKGS[name] || name.toLowerCase();
   const href = attr.startsWith("gh:") ? `https://github.com/${attr.slice(3)}`
-    : attr.startsWith("option:") ? `https://search.nixos.org/options?channel=26.05&show=${attr.slice(7)}&query=${attr.slice(7)}`
-    : `https://search.nixos.org/packages?channel=26.05&show=${encodeURIComponent(attr)}&query=${encodeURIComponent(attr)}`;
+    : attr.startsWith("option:") ? `https://search.nixos.org/options?channel=26.11&show=${attr.slice(7)}&query=${attr.slice(7)}`
+    : `https://search.nixos.org/packages?channel=26.11&show=${encodeURIComponent(attr)}&query=${encodeURIComponent(attr)}`;
   return el("a", { href, translate: "no" }, name); // a name: never translated
 };
 const packageName = (name) => name.split(/(, | \+ )/).map((part, i) => (i % 2 ? part : nixpkgsLink(part)));

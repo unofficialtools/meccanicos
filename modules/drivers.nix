@@ -129,7 +129,9 @@ in
       "nvidia_uvm"
     ]
     + when "open" "nouveau";
-  # Audio: pipewire, pipewire-alsa/-pulse/-jack, wireplumber, rtkit
+  # Audio: pipewire, pipewire-alsa/-pulse, wireplumber, rtkit. JACK apps start
+  # with pw-jack (below): jack.enable is deprecated, as it puts PipeWire's JACK
+  # libraries in every program's LD_LIBRARY_PATH.
   services.pulseaudio.enable = false;
   security.rtkit.enable = true;
   services.pipewire = {
@@ -137,7 +139,6 @@ in
     alsa.enable = true;
     alsa.support32Bit = false; # 32-bit PipeWire + FFmpeg, … (~0.6 GB) only for Steam/Wine, like enable32Bit above
     pulse.enable = true;
-    jack.enable = true;
     wireplumber.enable = true;
   };
 
@@ -233,12 +234,12 @@ in
     # audio: alsa-utils, pavucontrol
     alsa-utils
     pavucontrol
-    # gstreamer codecs: gst-libav, gst-plugins-bad/ugly, gst-plugin-va
+    pipewire.jack # pw-jack: run a JACK app on PipeWire
+    # gstreamer codecs: gst-libav, gst-plugins-bad (with the VA-API plugin, va) and ugly
     gst_all_1.gst-libav
     gst_all_1.gst-plugins-good
     gst_all_1.gst-plugins-bad
     gst_all_1.gst-plugins-ugly
-    gst_all_1.gst-vaapi
     # bluetooth GUI, network applet
     blueman
     networkmanagerapplet

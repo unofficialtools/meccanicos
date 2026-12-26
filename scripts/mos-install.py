@@ -50,7 +50,7 @@ HOSTNAME = os.environ.get("MECCANICOS_HOSTNAME", "meccanicos")
 HOSTNAME_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 SYSTEM = os.environ.get("MECCANICOS_SYSTEM", "")
 FLAKE = os.environ.get("MECCANICOS_FLAKE", "")
-STATE_VERSION = os.environ.get("MECCANICOS_STATE_VERSION", "26.05")  # NixOS release installed with
+STATE_VERSION = os.environ.get("MECCANICOS_STATE_VERSION", "26.11")  # NixOS release installed with
 ISO_LABEL = os.environ.get("MECCANICOS_ISO_LABEL", "MECCANICOS_LIVE")
 TEST = os.environ.get("MECCANICOS_INSTALL_TEST") == "1"
 LUKS_MIN = 16  # minimum disk password length

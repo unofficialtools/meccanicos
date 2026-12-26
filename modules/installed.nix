@@ -207,7 +207,6 @@ in
     editor = false; # no editing kernel cmdline at boot (security)
   };
   boot.loader.efi.canTouchEfiVariables = true;
-  boot.initrd.systemd.enable = true;
   boot.plymouth.enable = true; # graphical LUKS passphrase prompt
   boot.kernelPackages = pkgs.linuxPackages; # LTS, same as the ISO (see iso.nix)
 

@@ -90,7 +90,7 @@ newest_iso() {
 }
 
 # Move nixpkgs to the newest commit of the release branch pinned in flake.nix
-# (nixos-26.05: security and bug fixes, no version jumps), then rebuild.
+# (nixos-26.11: security and bug fixes, no version jumps), then rebuild.
 update() {
     local before after
     before=$(nixpkgs_rev)
