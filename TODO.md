@@ -27,10 +27,10 @@
       firmware licences, renamed options).
 - [ ] Not checked yet: kernel modules themselves (e.g. that the kernel still builds one a
       driver needs); only options and packages are.
-- [ ] Later: `mos-hw-report` (lspci/lsusb, "firmware failed to load" lines; to the stick
-      or an issue): what breaks on real machines; a `mos-fleet hardware` summary from the
-      fleet's logs; the installer suggesting the matching `nixos-hardware` module (DMI
-      vendor/model) in `local.nix`.
+- [x] `mos-hw-report` (lspci/lsusb, "firmware failed to load" lines; to the stick
+      or an issue): what breaks on real machines.
+- [ ] Later: a `mos-fleet hardware` summary from the fleet's logs; the installer
+      suggesting the matching `nixos-hardware` module (DMI vendor/model) in `local.nix`.
 
 - [ ] **X server 26.1 arrives with nixos-27.05** (decided December 2026: no override
       before then): the checks in `modules/drivers/README.md`, "X server 26.1".

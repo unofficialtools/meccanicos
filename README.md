@@ -532,6 +532,11 @@ sound, the screen (including which graphics driver is used; details:
 `--explain` also shows the commands behind each finding;
 `--report` saves a file to ask for help, with serial numbers and addresses removed.
 
+**`mos-hw-report`** lists the computer's hardware and what of it doesn't work: devices without
+a driver, firmware that failed to load, driver errors. It saves a text file in your home folder
+(`--stick`: on the USB stick, from the live USB), without serial numbers, addresses or names;
+`--issue` opens a new issue on GitHub with it filled in, for you to check and send.
+
 ### Updates — `mos-updates`
 
 **Updates** in the command bar (`mos-updates`; `mos-updates status` as text)
@@ -798,6 +803,7 @@ Commits to `main` reach no one until they are released.
 | Computer name (hostname) | `mos-config set network.hostname laptop` (rebuilds; open windows keep working) |
 | Always public DNS (Cloudflare, Google) | `mos-config set network.public_dns on` (rebuilds; hotel sign-in pages and VPN-only names may stop working) |
 | Something isn't working | `mos-doctor` |
+| A device isn't supported | `mos-hw-report`, then `mos-hw-report --issue` |
 | Roll back | `mos-updates` → *Go back to the previous system*, or pick an older entry in the boot menu |
 | Backups | `mos-backup init /media/disk` → `mos-backup now` → `mos-backup auto on` (nightly); `mos-backup browse` or *Versions from Backups…* to get files back |
 | Unlock the disk with the TPM / a security key | `mos-unlock tpm` / `mos-unlock key` (password keeps working) |
@@ -902,7 +908,7 @@ modules/
   shell.nix              bash, prompt, terminal, tmux, mc, yazi, fzf, open + print, Jed, tldr, podman
   hardening.nix          kernel, memory and network hardening; dbus-broker
   logins.nix             login alerts, Logins, Disconnect / Reconnect, sshguard
-  mos-cli.nix          meccanicos, mos-config (+ full-screen view), mos-doctor (scripts/mos/)
+  mos-cli.nix          meccanicos, mos-config (+ full-screen view), mos-doctor, mos-hw-report (scripts/mos/)
   settings.nix           installed: applies /etc/nixos/meccanicos.toml (written by mos-config)
   vscodium.nix           VSCodium and its extensions (installed at first start)
   vault.nix backup.nix printing.nix browser.nix

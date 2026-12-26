@@ -450,6 +450,8 @@ in
           machine.succeed("mos-unlock status")
           machine.succeed("systemctl list-timers | grep >/dev/null mos-auto-upgrade")
           # Updates: what can change and how to go back; what survives a restart.
+          machine.succeed("su - tester -c 'mos-hw-report /tmp/hw.md' >&2 && grep -q '^## PCI devices' /tmp/hw.md && grep -q virtio-pci /tmp/hw.md")
+          machine.fail("grep -q testbox /tmp/hw.md")
           machine.succeed("mos-updates status | grep >/dev/null 'mos-upgrade --check'")
           machine.succeed("mos-updates status | grep >/dev/null 'following the latest release'")
           machine.succeed("mos-upgrade --help | grep >/dev/null -- '--to RELEASE'")

@@ -1,4 +1,4 @@
-"""mos, mos-config and mos-doctor (modules/mos-cli.nix sets MECCANICOS_PROG).
+"""mos, mos-config, mos-doctor and mos-hw-report (modules/mos-cli.nix sets MECCANICOS_PROG).
 
 `mos` lists every mos-* command; type mos- and press Tab to see them
 too. Each one answers -h / --help. `mos help [TOPIC]` opens the offline Help
@@ -19,6 +19,7 @@ import common as c  # noqa: E402
 COMMANDS = [
     ("Fix and set up", [
         ("mos-doctor", "find and fix problems: Wi-Fi, Bluetooth, sound, display, disk"),
+        ("mos-hw-report", "what hardware is here and what of it doesn't work, to ask for help"),
         ("mos-config", "common settings in one place; export them to another computer"),
         ("mos-ai-setup", "set up the AI (a local model, or Claude, ChatGPT, Grok)"),
         ("mos-unlock", "ways to unlock the encrypted disk (TPM, key, remote)"),
@@ -156,6 +157,9 @@ def main():
         if prog == "doctor":
             import doctor
             return doctor.main(argv)
+        if prog == "hw-report":
+            import hwreport
+            return hwreport.main(argv)
         if argv and argv[0] == "help":
             return show_help(argv[1:])
         if argv and argv[0] not in ("-h", "--help"):

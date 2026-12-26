@@ -1,6 +1,7 @@
 # mos-cli: mos (the list of mos-* commands), mos-config (common
 # settings in one place, full screen or by command; export/import) and
-# mos-doctor (find and fix problems), from scripts/mos/. Also mos-
+# mos-doctor (find and fix problems) and mos-hw-report (the hardware and what
+# of it doesn't work), from scripts/mos/. Also mos-
 # names for the commands that had none (usb-vault, apps, say: those names
 # stay too).
 { pkgs, distro, ... }:
@@ -13,6 +14,7 @@ let
       ${notRoot name}
       export MECCANICOS_PYLIB=${../scripts/lib}
       export MECCANICOS_PROG=${prog} MECCANICOS_NAME=${pkgs.lib.escapeShellArg distro.name} MECCANICOS_ID=${distro.id}
+      export MECCANICOS_REPO=${pkgs.lib.escapeShellArg distro.repo}
       export PATH="$PATH:${
         pkgs.lib.makeBinPath (
           with pkgs;
@@ -57,6 +59,7 @@ in
     (tool "mos" "mos")
     (tool "mos-config" "config")
     (tool "mos-doctor" "doctor")
+    (tool "mos-hw-report" "hw-report")
     (alias "mos-vault" "usb-vault")
     (alias "mos-apps" "apps")
     (alias "mos-say" "say")
