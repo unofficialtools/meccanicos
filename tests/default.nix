@@ -86,6 +86,13 @@ let
         ]
         return " ".join(cmd + list(drives))
 
+    # create_machine(), known to the driver: it stops its own machines when a test
+    # fails. Others keep running, and the test then never ends.
+    def new_machine(command, name):
+        m = create_machine(command, name=name)
+        machines_qemu.append(m)
+        return m
+
     # The ISO, written to a 16 GB "USB stick" (copy-on-write, the ISO stays untouched).
     usb_stick = qcow("usb.qcow2", "16G", backing="${iso}")
     usb = f"-drive id=usb,file={usb_stick},format=qcow2,if=none -device usb-storage,drive=usb,removable=on"
@@ -170,7 +177,7 @@ in
     testScript = prelude + ''
       # (and a disk to back the vaults up to: /tmp is in memory)
       vault_backup = qcow("vault-backup.qcow2", "8G")
-      machine = create_machine(start_command(usb, f"-drive file={vault_backup},format=qcow2,if=virtio"), name="live")
+      machine = new_machine(start_command(usb, f"-drive file={vault_backup},format=qcow2,if=virtio"), name="live")
       machine.start()
 
       with subtest("boots to the XFCE desktop as the live user"):
@@ -335,7 +342,7 @@ in
       machine.shutdown()
 
       with subtest("persistent home is unlocked at boot and keeps files"):
-          machine = create_machine(start_command(usb), name="live2")
+          machine = new_machine(start_command(usb), name="live2")
           machine.start()
           answer_password(machine, "home-pass-sixteen")
           machine.wait_for_unit("multi-user.target")
@@ -345,7 +352,7 @@ in
           machine.succeed("printf 'vault-pass-sixteen\\n' | USB_VAULT_USER=live usb-vault open /dev/sda3 && grep -q hello-vault /home/live/Vault/proof.txt")
           machine.shutdown()
 
-          machine = create_machine(start_command(usb), name="live3")
+          machine = new_machine(start_command(usb), name="live3")
           machine.start()
           answer_password(machine, "home-pass-sixteen")
           machine.wait_for_unit("multi-user.target")
@@ -359,10 +366,11 @@ in
     nodes = { };
     testScript = prelude + ''
       import json
+      import time
       disk = qcow("disk.qcow2", "48G")
       hdd = f"-drive id=hd,file={disk},format=qcow2,if=virtio"
 
-      machine = create_machine(start_command(usb, hdd), name="installer")
+      machine = new_machine(start_command(usb, hdd), name="installer")
       machine.start()
       machine.wait_for_unit("multi-user.target")
 
@@ -381,10 +389,12 @@ in
       machine.shutdown()
 
       with subtest("installed system boots with the disk password"):
-          machine = create_machine(start_command(hdd), name="installed")
+          machine = new_machine(start_command(hdd), name="installed")
           machine.start()
           machine.wait_for_console_text("assphrase for")
-          machine.sleep(150)  # waiting at the prompt is not a failed start (boot-fallback.nix)
+          # Waiting at the prompt is not a failed start (boot-fallback.nix). Not machine.sleep():
+          # that runs in the guest, which has no shell yet.
+          time.sleep(150)
           machine.send_console("luks-test-pass-sixteen\n")
           machine.wait_for_unit("multi-user.target")
           machine.wait_for_unit("display-manager.service")
@@ -480,7 +490,7 @@ in
 
       with subtest("a new version that doesn't start is given up for the one before"):
           good = machine.succeed("readlink -f /run/current-system").strip()
-          machine.succeed("cp ${./broken-system.nix} /tmp/broken-system.nix")
+          machine.copy_from_host_via_shell("${./broken-system.nix}", "/tmp/broken-system.nix")
           bad = machine.succeed(f"nix-build --no-out-link /tmp/broken-system.nix --argstr system {good}").strip()
           machine.succeed(f"nix-env -p /nix/var/nix/profiles/system --set {bad}")
           machine.succeed(f"{bad}/bin/switch-to-configuration boot >&2")
@@ -536,7 +546,7 @@ in
       stick = f"-drive id=vstick,file={stick_img},format=qcow2,if=none -device usb-storage,drive=vstick,removable=on"
 
       with subtest("boots through Ventoy; the stick's partition is mountable"):
-          machine = create_machine(start_command(stick), name="ventoy")
+          machine = new_machine(start_command(stick), name="ventoy")
           machine.start()
           machine.wait_for_unit("multi-user.target", timeout=1200)
           machine.succeed("test -e /dev/mapper/ventoy")
@@ -561,7 +571,7 @@ in
           machine.shutdown()
 
       with subtest("persistent home unlocks at boot from the Ventoy partition"):
-          machine = create_machine(start_command(stick), name="ventoy2")
+          machine = new_machine(start_command(stick), name="ventoy2")
           machine.start()
           # What the screen shows while it waits for the password.
           machine.wait_until_succeeds("ls /run/systemd/ask-password/ask.* >/dev/null 2>&1", timeout=900)
@@ -589,7 +599,7 @@ in
     nodes = { };
     testScript = prelude + ''
       import base64
-      machine = create_machine(start_command(usb, memory=6144), name="live")
+      machine = new_machine(start_command(usb, memory=6144), name="live")
       machine.start()
       machine.wait_until_succeeds("pgrep -u live xfce4-panel", timeout=600)
       machine.wait_for_x()

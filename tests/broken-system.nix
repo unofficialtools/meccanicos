@@ -20,6 +20,9 @@ derivation {
       # Its own path, in the text files (a program's strings can't change length).
       grep -rlIF ${path} . | while read -r f; do sed -i "s|${path}|$out|g" "$f"; done
       sed -i 's|"kernelParams": *\[|&"rd.systemd.unit=emergency.target",|' boot.json
+      # Real systems don't have the test VM's instant crash when the boot stage fails.
+      sed -i 's|"boot.panic_on_fail",||' boot.json
+      if grep -q panic_on_fail boot.json; then exit 1; fi
       grep -q "init.*$out/init" boot.json
       grep -q rd.systemd.unit boot.json
     ''
