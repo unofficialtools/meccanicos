@@ -432,6 +432,12 @@ in
           machine.succeed("iptables -S nixos-fw | grep >/dev/null -x -- '-A nixos-fw -i lo -j nixos-fw-accept'")
           machine.succeed("iptables -S OUTPUT | grep >/dev/null -x -- '-P OUTPUT ACCEPT'")  # all out
           machine.succeed("grep -q 'LC_TIME=it_IT.UTF-8' /etc/locale.conf")
+          machine.succeed("grep -q 'KEYMAP=us' /etc/vconsole.conf")
+          # Plain files that localectl can change; new shells follow them.
+          machine.succeed("su - tester -c 'mos-config set time.formats en_GB.UTF-8'")
+          machine.succeed("grep -q 'LC_TIME=en_GB.UTF-8' /etc/locale.conf")
+          machine.succeed("su - tester -c 'echo $LANG $LC_TIME' | grep >/dev/null -x 'en_US.UTF-8 en_GB.UTF-8'")
+          machine.succeed("su - tester -c 'mos-config set time.formats it_IT.UTF-8'")
           machine.succeed("readlink /etc/localtime | grep >/dev/null Europe/Rome")
           machine.succeed("test -f /etc/nixos/flake.nix -a -f /etc/nixos/local.nix -a -f /etc/nixos/hardware-configuration.nix")
           # /etc/nixos: your files and a flake.nix taking the rest from the latest release

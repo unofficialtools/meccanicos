@@ -320,12 +320,11 @@ in
     "zh_TW.UTF-8/UTF-8"
   ];
   # /etc/locale.conf and /etc/vconsole.conf are plain files written by the
-  # installer (editable, or via localectl). (i18n.imperativeLocale would do
-  # this, but it fails to evaluate in nixpkgs 26.05.)
-  environment.etc."locale.conf".enable = false;
-  environment.etc."vconsole.conf".enable = false;
-  # Shells and the desktop session take LANG/LC_* from /etc/locale.conf,
-  # overriding the build-time default.
+  # installer, changed with localectl (mos-config's date and number formats) or
+  # an editor.
+  i18n.imperativeLocale = true;
+  # Every shell takes LANG/LC_* from /etc/locale.conf, also those that start
+  # without a login session (su, sudo -i).
   environment.extraInit = ''
     if [ -r /etc/locale.conf ]; then set -a; . /etc/locale.conf; set +a; fi
   '';

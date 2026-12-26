@@ -39,8 +39,8 @@
 - [x] **Automatic fallback after a bad upgrade** (`modules/boot-fallback.nix`): a version
       that fails to start 3 times is skipped for the previous one; tested in
       `checks.install` with a broken version.
-- [ ] **Simpler language settings:** `i18n.imperativeLocale` in place of the workaround in
-      `modules/installed.nix` (it failed to evaluate in 26.05).
+- [x] **Simpler language settings:** `i18n.imperativeLocale` in `modules/installed.nix`;
+      `localectl` (and mos-config's date and number formats) can change them.
 
 ## Ideas
 - [x] Installed systems follow the MeccanicOS repository's latest release: `mos-upgrade`
