@@ -120,12 +120,12 @@ class RecoveryKey(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as t:
             kinds = {}
-            for flag in ([], ["-pq"]):
-                subprocess.run(["age-keygen", *flag, "-o", f"{t}/k"], check=True, capture_output=True)
+            for pq in (False, True):
+                subprocess.run(["age-keygen", f"-pq={str(pq).lower()}", "-o", f"{t}/k"], check=True, capture_output=True)
                 r = subprocess.run(["age-keygen", "-y", f"{t}/k"], capture_output=True, text=True).stdout.strip()
                 os.remove(f"{t}/k")
                 enc = subprocess.run(["age", "-a", "-r", r], input="x", capture_output=True, text=True).stdout
-                kinds[bool(flag)] = d.age_stanzas(enc)
+                kinds[pq] = d.age_stanzas(enc)
         self.assertEqual(kinds, {False: ["X25519"], True: ["mlkem768x25519"]})
 
     def test_not_an_age_file(self):

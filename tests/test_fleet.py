@@ -371,7 +371,7 @@ class PostQuantumRecoveryKeys(unittest.TestCase):
         from mos_fleet import admin
         with tempfile.TemporaryDirectory() as d, patch.object(admin, "ADMIN_KEY", f"{d}/admin.key"), \
                 patch.object(admin, "say"):
-            subprocess.run(["age-keygen", "-o", f"{d}/admin.key"], check=True, capture_output=True)
+            subprocess.run(["age-keygen", "-pq=false", "-o", f"{d}/admin.key"], check=True, capture_output=True)
             old = admin.age_recipient()
             sealed = subprocess.run(["age", "-r", old], input=b"old-recovery", capture_output=True, check=True).stdout
             admin.cmd_admin_key(SimpleNamespace(pq=True))
