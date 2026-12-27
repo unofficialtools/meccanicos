@@ -13,6 +13,9 @@
 the stick, and move with it from computer to computer. If you like it, install it
 offline from one page. NixOS 26.11 and XFCE underneath, and no Nix to learn first.
 
+[See it start from a USB stick](https://meccanicos.com/carry.mp4) (39 seconds): the boot, the command
+bar, the browser and the main tools.
+
 New here? [Is it for you?](#is-it-for-you) says what it does well, what it does not, and when
 another system is the better choice.
 
