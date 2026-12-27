@@ -55,6 +55,9 @@
   isoImage.volumeID = lib.mkForce (lib.toUpper distro.id + "_LIVE"); # max 32 chars
 
   # ---- Boot ---------------------------------------------------------------
+  # The entry starts the live system: NixOS's " Installer" after its name would
+  # tell people who only want to try MeccanicOS that it installs.
+  isoImage.appendToMenuLabel = "";
   isoImage.makeEfiBootable = true; # UEFI
   isoImage.makeUsbBootable = true; # legacy BIOS from USB
   isoImage.makeBiosBootable = true;
