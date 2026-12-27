@@ -13,8 +13,6 @@
 the stick, and move with it from computer to computer. If you like it, install it
 offline from one page. NixOS 26.11 and XFCE underneath, and no Nix to learn first.
 
-[See it move between two computers](https://meccanicos.com/carry.mp4) (48 seconds, no sound).
-
 New here? [Is it for you?](#is-it-for-you) says what it does well, what it does not, and when
 another system is the better choice.
 
