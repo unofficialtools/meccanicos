@@ -9,9 +9,12 @@
 
 <p align="center"><a href="https://github.com/unofficialtools/meccanicos/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/unofficialtools/meccanicos/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI on main: passing or failing"></a></p>
 
-**A keyboard-first Linux you carry on a USB stick** — built on NixOS 26.11 with
-XFCE, broad hardware support, AI chat, encrypted storage on the stick itself,
-and a one-page installer.
+**A complete, keyboard-driven Linux on a USB stick.** Your files stay encrypted on
+the stick, and move with it from computer to computer. If you like it, install it
+offline from one page. NixOS 26.11 and XFCE underneath, and no Nix to learn first.
+
+New here? [Is it for you?](#is-it-for-you) says what it does well, what it does not, and when
+another system is the better choice.
 
 - **Runs from USB without a network** — the desktop, the [included apps](#more-apps--apps-needs-the-internet) and the drivers are on the stick, and installing needs no network. Getting *more* apps (`apps`) and local AI models needs the internet once.
 - **Keyboard first** — `Super+Space` opens a command bar: type an app, a website, a command, or a search.
@@ -27,6 +30,36 @@ and a one-page installer.
 <p align="center">
   <img src="www/screenshots/desktop.png" alt="The command bar (Super+Space) over OnlyOffice, btop and yazi" width="100%">
 </p>
+
+---
+
+## Is it for you?
+
+**Try it if** you want one system you can carry between computers, prefer the keyboard,
+or are curious about NixOS but would rather use it before learning it.
+
+**Know before you start:**
+
+- **No Secure Boot.** You may have to turn it off in the firmware settings to start the stick.
+- **`sudo` asks no password**, live and installed: anyone at your unlocked session is root.
+  It is deliberate, and one line changes it; see [Security](#security-what-is-protected-and-what-is-not).
+- **On the stick, apps you add are gone after a restart** (your files and settings stay, with a
+  persistent home); `apps update` downloads them again. Installed, they stay. See
+  [what survives a restart](#what-survives-a-restart).
+- **XFCE on X11**, not Wayland.
+- **64-bit Intel/AMD computers.** There is no ready-made ARM image.
+- **A young project with one maintainer**, who writes it with the help of AI tools (the commits
+  say so). The [VM tests](#9-tests-and-ci) install and start it for every release; computers nobody has tried may still
+  surprise you. `mos-hw-report` collects what is needed to report it.
+
+**Why not…**
+
+| | Choose it when | Choose MeccanicOS when |
+|---|---|---|
+| **[NixOS](https://nixos.org)** | you want to design your own system, on any desktop | you want NixOS's atomic upgrades and rollbacks with the desktop, tools and installer already put together. An installed MeccanicOS is still a flake you can change |
+| **[Tails](https://tails.net)** | you need anonymity: Tails sends everything through Tor and is made to leave no trace | you want an everyday computer on a stick. MeccanicOS **does not make you anonymous** |
+| **[Omarchy](https://omarchy.org)** | you want a tiling Wayland desktop (Hyprland) on Arch, installed on your disk | you want a keyboard-driven desktop with ordinary windows, that also runs from the stick |
+| **[MX Linux](https://mxlinux.org)** | you want a Debian base, a larger community, or apps that stay installed on a live stick | you want an encrypted home on the stick by one command, and a system defined in one reproducible configuration |
 
 ---
 
@@ -79,8 +112,10 @@ ways below do the same by hand.
 **[The latest release](../../releases/tag/latest)** (every release keeps its own
 dated tag too, like `v2026-10-08`).
 
-The ISO is about 4.5 GB. GitHub limits release files to 2 GB, so it is published
-in parts; one command downloads them all (and resumes if interrupted), joins
+**As one file, in your browser:** [the newest three releases](https://stored-media.sfo3.digitaloceanspaces.com/meccanicos-isos/index.html).
+
+**From GitHub:** the ISO is about 4.5 GB. GitHub limits release files to 2 GB, so it is published
+there in parts; one command downloads them all (and resumes if interrupted), joins
 them and checks the result:
 
 ```bash
@@ -92,7 +127,8 @@ curl -fsSL https://raw.githubusercontent.com/unofficialtools/meccanicos/main/scr
 irm https://raw.githubusercontent.com/unofficialtools/meccanicos/main/scripts/get-iso.ps1 | iex
 ```
 
-**By hand:** open the [latest release](../../releases/tag/latest), download **all**
+**The parts by hand:** open the [newest dated release](../../releases) (`latest` also keeps the
+release before it for a while, and the parts of two ISOs must not be mixed), download **all**
 `….iso.partNN` files and `SHA256SUMS`, then join them and check the download:
 
 **Linux / macOS**
@@ -125,6 +161,10 @@ rev=$(git ls-remote https://github.com/unofficialtools/meccanicos "refs/tags/$ta
 nix build --expr "(builtins.getFlake \"github:unofficialtools/meccanicos/$rev\").lib.iso \"$tag\""
 sha256sum result/iso/*.iso
 ```
+
+**Where a file came from:** each release's files, and the joined ISO, have a signed record that GitHub
+built them from this repository (from the release workflow, not from someone's computer). With
+[GitHub's `gh`](https://cli.github.com): `gh attestation verify meccanicos-….iso -R unofficialtools/meccanicos`.
 
 MeccanicOS contains only freely redistributable software (see [Licensing](#10-licensing)),
 so you may share any ISO you build.
@@ -778,7 +818,7 @@ Symmetric encryption with 256-bit keys stays safe. Where MeccanicOS stands:
 | Fleet disk unlock with Tang | Tang's exchange uses elliptic curves; with a TPM the disk key needs **both** Tang and the TPM | **yes with a TPM**; Tang alone is **not** (new hosts need a TPM unless prepared with `--allow-tang-only`) |
 | Backups (`mos-backup`, restic) | AES-256 with a key from your password | **yes**; to the cloud, the connection is as good as the service's TLS |
 | Websites, downloads, updates (TLS) | OpenSSL 3.5 and the browser (Brave) offer ML-KEM | **when the site offers it too** |
-| Signatures: Nix packages (Ed25519), the ISO (SHA-256 sums over HTTPS, not signed), SSH keys (Ed25519) | classical | **no**: no post-quantum signatures in Nix or OpenSSH yet; forging one needs a quantum computer at the time, not later |
+| Signatures: Nix packages (Ed25519), release files (Sigstore build records, ECDSA), SSH keys (Ed25519) | classical | **no**: no post-quantum signatures in Nix or OpenSSH yet; forging one needs a quantum computer at the time, not later |
 
 `mos-doctor pq` checks a computer: the SSH server's key exchanges, the key size of every
 encrypted disk, whether a fleet computer's disk key rests on Tang alone, and OpenSSL's version.
