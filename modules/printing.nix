@@ -31,9 +31,17 @@ in
   services.printing = {
     enable = true;
     drivers = with pkgs; [
-      # many Canon, Epson, HP, … inkjets; without its sample pictures
+      # Two of these are changed here, so every computer that builds the ISO
+      # compiles them itself: what they record about the build (its time, its
+      # kernel) is taken out, or the same commit would not give the same ISO.
+      #
+      # many Canon, Epson, HP, … inkjets; without its sample pictures, and
+      # without the build computer's `uname -a` in config.summary
       (gutenprint.overrideAttrs (old: {
-        postInstall = (old.postInstall or "") + "rm -rf $out/share/gutenprint/samples\n";
+        postInstall = (old.postInstall or "") + ''
+          rm -rf $out/share/gutenprint/samples
+          sed -i '/uname -a output:/d' $out/lib/gutenprint/*/config.summary
+        '';
       }))
       (hplip.override { withQt5 = false; }) # HP; drivers only, no Qt 5 hp-toolbox GUI
       brlaser # Brother lasers
@@ -44,6 +52,11 @@ in
       # nothing; drop those (unused) entries.
       (foo2zjs.overrideAttrs (old: {
         nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ removeReferencesTo ];
+        # Its man pages are dated when they are built: the release's date instead.
+        preFixup = (old.preFixup or "") + ''
+          sed -i -E '/^\.TH /s/"[A-Z][a-z]{2} [A-Z][a-z]{2} [^"]* [0-9]{4}"/"2021-01-16"/' \
+            $out/share/man/man1/*.1
+        '';
         postFixup = (old.postFixup or "") + ''
           remove-references-to -t ${stdenv.cc.cc} -t ${stdenv.cc} \
             -t ${stdenv.cc.bintools} -t ${stdenv.cc.bintools.bintools} $out/bin/*

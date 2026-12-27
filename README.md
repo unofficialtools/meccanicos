@@ -154,7 +154,7 @@ system shows the release as `IMAGE_VERSION` in `/etc/os-release`, and the releas
 commit and its date in `/etc/meccanicos/version` (System Info shows it too).
 The build is pure (no `--impure`, nothing from the clock or the environment):
 the same commit and release name always give the same ISO, so anyone can
-rebuild a release (from the first one built this way, after v2026-12-22) and compare it
+rebuild a release (from the first one built this way, after v2026-12-26) and compare it
 with the published `SHA256SUMS`:
 
 ```bash
