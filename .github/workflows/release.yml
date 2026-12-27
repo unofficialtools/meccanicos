@@ -217,3 +217,30 @@ jobs:
             echo "::error::latest has $tag's files, but its tag could not be moved (mos-upgrade follows the tag). By hand: git tag -f latest $GITHUB_SHA && git push -f origin refs/tags/latest"
             exit 1
           fi
+
+  mirror:
+    # The newest 3 releases' ISOs, each as one file, on DigitalOcean Spaces, for
+    # people who download in a browser (scripts/mirror-isos.sh). mos-usb and get-iso
+    # do not use it: a failure here leaves the release itself complete.
+    needs: latest
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: release-mirror
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RCLONE_CONFIG_SPACES_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_SPACES_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Copy the ISOs
+        run: |
+          if [[ -z $RCLONE_CONFIG_SPACES_SECRET_ACCESS_KEY ]]; then
+            echo "::warning::No SPACES_* secrets: ISOs not mirrored. By hand: ./start mirror"
+            exit 0
+          fi
+          sudo apt-get update -q && sudo apt-get install -qy rclone
+          scripts/mirror-isos.sh

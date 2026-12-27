@@ -10,6 +10,9 @@
 #                               date, v2026-10-16, then v2026-10-16.2, ...) and
 #                               push the tag: GitHub builds the ISO and moves
 #                               "latest" to it, which installed systems follow
+#   ./start mirror              copy the newest 3 releases' ISOs, each as one file,
+#                               to DigitalOcean Spaces (the release workflow does
+#                               it too; credentials: see scripts/mirror-isos.sh)
 #   ./start vm [OPTIONS]        boot the ISO in QEMU, e.g. vm --cpus 4 --mem 8G
 #                               (all options: ./start vm --help)
 #   ./start tutorial-video      film the tutorial in a VM (KVM, internet; ~15 min)
@@ -422,6 +425,7 @@ case $cmd in
     update) update "$@" ;;
     iso) iso "$@" ;;
     release) release "$@" ;;
+    mirror) exec scripts/mirror-isos.sh "$@" ;;
     vm) vm "$@" ;;
     tutorial-video) tutorial_video "$@" ;;
     burn) burn "$@" ;;
