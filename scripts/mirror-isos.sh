@@ -59,7 +59,7 @@ for tag in "${tags[@]}"; do
         done
         echo "$sum  $work/rel/$iso" | sha256sum -c --quiet
         rclone copyto "$work/rel/$iso" "$DEST/$iso" --s3-acl public-read \
-            --s3-chunk-size 64M --s3-upload-concurrency 6 --stats 60s --stats-one-line
+            --s3-chunk-size 64M --s3-upload-concurrency 6 --stats 60s --stats-one-line --stats-log-level NOTICE
     fi
     rows+="<li><a href=\"$iso\"><b>$tag</b> &middot; $(numfmt --to=si --suffix=B "$size")</a><br><code>$sum</code></li>"$'\n'
 done
