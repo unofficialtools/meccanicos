@@ -70,6 +70,10 @@ in
     openFirewall = true; # discover network printers/scanners
   };
 
+  # USB printers and scanners that speak IPP over USB (most since about 2015):
+  # driverless, as if they were on the network, on this computer only.
+  services.ipp-usb.enable = true;
+
   hardware.sane = {
     enable = true;
     extraBackends = [ pkgs.sane-airscan ]; # driverless network/USB scanners

@@ -451,7 +451,7 @@ lists the printers; in yazi it is under `O`.
 
 **Printers** in the command bar (`mos-printers`) manages them, full screen:
 **Add printers** finds printers on the network and on USB and adds the one you
-pick (network printers need no driver; USB ones use the drivers MeccanicOS ships),
+pick (network printers and most recent USB ones need no driver; older USB ones use the drivers MeccanicOS ships),
 **Make default**, **Test page**, **Remove**, and **Queue** shows what is waiting
 to print and cancels it. The same from the command line: `mos-printers list`,
 `discover`, `add URI`, `default NAME`, `queue`, `cancel JOB|--all`.
@@ -717,7 +717,8 @@ server that is off** until `mos-config set security.ssh on` (then key login only
 (`~/.ssh/id_ed25519`, to log in to other machines). Requires UEFI.
 The firewall lets everything out but nothing unsolicited in, except SSH (TCP 22,
 installed systems, once turned on) and printer/scanner discovery (mDNS, UDP 5353); pings are
-ignored.
+ignored. Printer support over USB needs mDNS to announce the computer's name and address, so
+others on the same network can see those.
 `mos-config` manages the firewall (`security.firewall managed`, the default): the same ports come
 in on every network card, while loopback and everything going out stay allowed. Until you change
 them the ports are the system's own (the ones above); once you choose them in
