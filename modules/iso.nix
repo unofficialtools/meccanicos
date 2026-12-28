@@ -261,6 +261,11 @@
   services.qemuGuest.enable = true;
   virtualisation.vmware.guest.enable = true;
   virtualisation.hypervGuest.enable = true;
+  # Xen / XCP-ng. NixOS starts these two everywhere: only on Xen here, or they
+  # could fail at every other computer's start.
+  services.xe-guest-utilities.enable = true;
+  systemd.services.xe-daemon.unitConfig.ConditionVirtualization = "xen";
+  systemd.services.xe-linux-distribution.unitConfig.ConditionVirtualization = "xen";
   # hypervGuest force-loads the Hyper-V drivers in the initrd, which fails on
   # every other machine ("Failed to start Load Kernel Modules"). Ship them
   # instead: udev loads hv_vmbus from its ACPI id on Hyper-V, and the rest
