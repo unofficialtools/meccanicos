@@ -266,6 +266,9 @@
   services.xe-guest-utilities.enable = true;
   systemd.services.xe-daemon.unitConfig.ConditionVirtualization = "xen";
   systemd.services.xe-linux-distribution.unitConfig.ConditionVirtualization = "xen";
+  # Intel laptops: slow down before overheating, as installed systems do. It
+  # ends by itself on other processors.
+  services.thermald.enable = pkgs.stdenv.hostPlatform.isx86;
   # hypervGuest force-loads the Hyper-V drivers in the initrd, which fails on
   # every other machine ("Failed to start Load Kernel Modules"). Ship them
   # instead: udev loads hv_vmbus from its ACPI id on Hyper-V, and the rest
