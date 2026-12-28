@@ -237,6 +237,23 @@ in
           machine.screenshot("top-bar-after-mos-look")
           machine.succeed(as_live(xs + "xfconf-query -c xfce4-panel -p /panels/panel-1/plugin-ids -r; xfce4-panel -r >/dev/null 2>&1 &"))
 
+      with subtest("drivers: ZFS, Thunderbolt, printers over USB, NVIDIA's module for this kernel"):
+          machine.succeed("truncate -s 256M /tmp/zfs.img && zpool create -m /tmp/zfs-pool testpool /tmp/zfs.img")
+          machine.succeed("echo hello-zfs > /tmp/zfs-pool/proof.txt && zpool export testpool")
+          machine.succeed("zpool import -d /tmp testpool && grep -q hello-zfs /tmp/zfs-pool/proof.txt")
+          machine.succeed("zpool destroy testpool && rm /tmp/zfs.img")
+          machine.succeed("boltctl list && systemctl is-active bolt.service")
+          # The added services don't fail or hold up the start.
+          failed = machine.succeed("systemctl --failed --no-legend --plain")
+          assert not failed.strip(), failed
+          machine.succeed("systemd-analyze >&2; systemd-analyze blame | head -15 >&2")
+          # udev starts it when such a printer is plugged in; none here, so by hand.
+          machine.fail("systemctl is-active ipp-usb.service")
+          machine.succeed("systemctl start ipp-usb.service")
+          machine.sleep(3)
+          machine.succeed("systemctl is-active ipp-usb.service && systemctl stop ipp-usb.service")
+          machine.succeed("modinfo nvidia | grep >/dev/null '^version:'")
+
       with subtest("tools are present and offline-ready"):
           machine.fail("systemctl is-active ollama.service")  # installed, not started
           machine.succeed("systemctl start ollama.service")
