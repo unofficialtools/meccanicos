@@ -65,12 +65,10 @@
   # for the smallest possible ISO.
   isoImage.squashfsCompression = "zstd -Xcompression-level 15";
   boot.loader.grub.memtest86.enable = true;
-  # Long-term-support kernel (6.18): one kernel for both boot entries, since
-  # NVIDIA's driver lags the newest kernels. Saves ~0.25 GB vs. two kernels.
+  # Long-term-support kernel (6.18), the only one: a second would add bloat, and
+  # NVIDIA's driver and ZFS lag the newest kernels. ZFS (from profiles/base.nix)
+  # is there to open and repair ZFS disks, as on the NixOS ISO.
   boot.kernelPackages = pkgs.linuxPackages;
-  # ZFS (pulled in by profiles/base.nix) often lags the newest kernel and
-  # EndeavourOS doesn't ship it either.
-  boot.supportedFilesystems.zfs = lib.mkForce false;
   boot.plymouth.enable = true;
 
   # The live system lives in RAM + squashfs; no swap, no LUKS at boot.

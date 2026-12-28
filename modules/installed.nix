@@ -579,8 +579,9 @@ in
   services.spice-vdagentd.enable = true;
   services.qemuGuest.enable = true;
 
-  # Same kernel/ZFS caveat as the ISO.
-  boot.supportedFilesystems.zfs = lib.mkForce false;
+  # ZFS is on the ISO only: here it would hold back kernel updates. In local.nix:
+  # boot.supportedFilesystems.zfs = true; and a networking.hostId of its own.
+  boot.supportedFilesystems.zfs = lib.mkDefault false;
 
   # The NixOS release this computer was installed with, never the one it runs:
   # services key their data migrations on it. mos-install writes it into
