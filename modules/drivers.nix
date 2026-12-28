@@ -171,6 +171,9 @@ in
   services.power-profiles-daemon.enable = true;
   services.upower.enable = true;
   services.fwupd.enable = true;
+  # Thunderbolt / USB4 docks and disks: boltctl authorizes them where the
+  # firmware asks for it.
+  services.hardware.bolt.enable = true;
   services.gpm.enable = true;
 
   # Filesystems: btrfs-progs, dosfstools, e2fsprogs, exfatprogs, f2fs-tools,
