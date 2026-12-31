@@ -430,6 +430,13 @@ def luks_key_bits(dump):
     return (cipher.group(1) if cipher else ""), (int(bits.group(1)) if bits else 0)
 
 
+def openssl_version():
+    """(major, minor) of the system's OpenSSL, as this Python (the system's too) was
+    built with: the openssl command isn't installed."""
+    import ssl
+    return ssl.OPENSSL_VERSION_INFO[:2]
+
+
 def check_pq(reset=False):
     """Post-quantum ready: SSH agrees keys with ML-KEM, disks use 256-bit AES, and a fleet
     computer's disk key doesn't rest on Tang alone, nor its recovery key on classic age keys.
@@ -473,9 +480,9 @@ def check_pq(reset=False):
                                        "(X25519) keys: whoever keeps a copy could read it one day with a quantum computer",
                                  advice="nothing to do here; computers installed after every fleet admin has a "
                                         "post-quantum key (mos-fleet admin-key --pq) get a post-quantum one"))
-    ver = re.search(r"OpenSSL (\d+)\.(\d+)", c.output("openssl", "version"))
-    if ver and (int(ver.group(1)), int(ver.group(2))) < (3, 5):
-        probs.append(Problem("pq", f"OpenSSL {ver.group(1)}.{ver.group(2)} has no post-quantum key exchange for TLS",
+    major, minor = openssl_version()
+    if (major, minor) < (3, 5):
+        probs.append(Problem("pq", f"OpenSSL {major}.{minor} has no post-quantum key exchange for TLS",
                              advice="update the system (mos-upgrade)"))
     return probs
 

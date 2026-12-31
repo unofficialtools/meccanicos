@@ -95,10 +95,10 @@ class PostQuantum(unittest.TestCase):
                 return dumps[cmd[2]]
             if cmd[0] == "cat":
                 return sss(1, "tang")
-            return "OpenSSL 3.5.7 9 Jun 2026"
+            return ""
         files = {"/etc/ssh/sshd_config": "KexAlgorithms mlkem768x25519-sha256,curve25519-sha256\n"}
         real_open = open
-        with patch.object(c, "output", side_effect=output), \
+        with patch.object(c, "output", side_effect=output), patch.object(d, "openssl_version", return_value=(3, 5)), \
                 patch("os.path.exists", side_effect=lambda p: p in files or p == d.FLEET_JWE), \
                 patch("builtins.open", side_effect=lambda p, *a, **k: io.StringIO(files[p]) if p in files
                       else real_open(p, *a, **k)):
@@ -107,6 +107,14 @@ class PostQuantum(unittest.TestCase):
         self.assertIn("classical key exchanges", found[0])
         self.assertIn("/dev/a", found[1])
         self.assertIn("Tang server alone", found[2])
+
+    def test_old_openssl(self):
+        with patch.object(c, "output", return_value=""), patch("os.path.exists", return_value=False), \
+                patch("os.path.isdir", return_value=False):
+            for version, problems in (((3, 0), 1), ((3, 5), 0), ((4, 0), 0)):
+                with patch.object(d, "openssl_version", return_value=version):
+                    self.assertEqual(len(d.check_pq()), problems, version)
+        self.assertEqual(len(d.openssl_version()), 2)
 
     def test_pq_is_an_area(self):
         self.assertIs(d.AREAS[d.ALIASES["quantum"]], d.check_pq)
@@ -142,7 +150,7 @@ class RecoveryKey(unittest.TestCase):
         for kind, problems in (("X25519", 1), ("mlkem768x25519", 0)):
             def output(*cmd, sudo=False):
                 return armor(kind) if cmd[:2] == ("cat", d.FLEET_RECOVERY) else ""
-            with patch.object(c, "output", side_effect=output), \
+            with patch.object(c, "output", side_effect=output), patch.object(d, "openssl_version", return_value=(3, 5)), \
                     patch("os.path.exists", return_value=False), \
                     patch("os.path.isdir", side_effect=lambda p: p == d.FLEET_STATE):
                 found = [p.what for p in d.check_pq()]
