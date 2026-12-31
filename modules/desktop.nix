@@ -11,6 +11,7 @@ let
     runtimeInputs = with pkgs; [
       xrandr
       xinput
+      coreutils # sleep (--watch)
       gawk
       gnugrep
     ];
@@ -52,14 +53,16 @@ in
   };
 
   # Portrait-native panels (tablets, handhelds): turn them to landscape when X
-  # starts, and again at login in case the session reset the screen.
+  # starts, and again at login in case the session reset the screen. Both also
+  # turn the built-in screen on when no screen is on (an Xfce layout saved with
+  # a monitor plugged in can leave it off); the login one keeps watching.
   services.xserver.displayManager.setupCommands = "${mos-autorotate}/bin/mos-autorotate";
   environment.etc."xdg/autostart/mos-autorotate.desktop".text = ''
     [Desktop Entry]
     Type=Application
     Name=Screen rotation
     NoDisplay=true
-    Exec=${mos-autorotate}/bin/mos-autorotate
+    Exec=${mos-autorotate}/bin/mos-autorotate --watch
   '';
 
   # Clipman's own autostart entry ships with Hidden=true, so nothing kept the
