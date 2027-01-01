@@ -19,6 +19,9 @@
 # stays off for two checks in a row, not in the moment between turning one
 # off and another on.
 set -uo pipefail
+# The Nix package adds "set -e". Off: a screen that can't be changed must not
+# end --watch, nor fail the login screen, which LightDM then doesn't start.
+set +e
 
 watch=false
 case ${1-} in
@@ -64,7 +67,7 @@ rotate() {
             split($i, g, /[x+]/)
             if (g[2] + 0 > g[1] + 0) print $1
         }')
-    ((${#rotated[@]})) || return
+    ((${#rotated[@]})) || return 0
 
     # Touchscreens/pens report absolute positions, so they must be told about the
     # rotation. Map them to the built-in panel if it was rotated, else the first.

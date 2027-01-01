@@ -53,7 +53,9 @@ class Autorotate(unittest.TestCase):
             f.write(text)
 
     def run_script(self, *args):
-        subprocess.run(["bash", SCRIPT, *args], check=True, capture_output=True, timeout=10, env={
+        # As the Nix package runs it (writeShellApplication): with errexit. It must
+        # exit 0, or LightDM doesn't start the login screen.
+        subprocess.run(["bash", "-euo", "pipefail", SCRIPT, *args], check=True, capture_output=True, timeout=10, env={
             **os.environ, "MECCANICOS_ROOT": self.dir, "MOS_AUTOROTATE_POLL": "0",
             "PATH": self.path("bin") + ":" + os.environ["PATH"]})
         try:
@@ -68,6 +70,12 @@ class Autorotate(unittest.TestCase):
 
     def test_a_turned_panel_is_left_alone(self):
         self.write("query", PANEL_TURNED + MONITOR_OFF)
+        self.assertEqual(self.run_script(), [])
+
+    def test_no_screen_or_no_answer_from_x_is_not_a_failure(self):
+        self.write("query", MONITOR_OFF)
+        self.assertEqual(self.run_script(), [])
+        os.remove(self.path("query"))  # xrandr --query fails
         self.assertEqual(self.run_script(), [])
 
     def test_with_no_screen_on_the_panel_is_turned_on_and_turned(self):
