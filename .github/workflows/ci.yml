@@ -50,6 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Let the tests use user namespaces (test_upgrade.py plays root in one; Ubuntu forbids it)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: unittest (pydal, as in modules/mos-fleet-package.nix, for the fleet server's)
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
