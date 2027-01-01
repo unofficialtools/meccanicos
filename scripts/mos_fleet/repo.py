@@ -30,6 +30,11 @@ SERVER_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,252})(:[0-9]{1,5})?")
 AGE_RE = re.compile(r"age1(?:pq1)?[02-9ac-hj-np-z]{58,}")  # classic (X25519) or post-quantum (age1pq1…)
 
 
+# A line break or another control character: text that ends up on a line of its own
+# (a comment in a computer's local.nix) could start another.
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
 def is_pq(recipient):
     """A post-quantum age key (ML-KEM-768 + X25519, age 1.3's age-keygen -pq)."""
     return recipient.startswith("age1pq1")
@@ -191,8 +196,8 @@ class Repo:
         if self._table("fleet.toml", f, {"organization": str, "server": str, "server_host_key": str,
                                          "tang": dict, "checkin": dict, "logs": dict},
                        ("organization", "server", "server_host_key")):
-            if not 0 < len(f["organization"]) <= 100:
-                self.err("fleet.toml", "organization: 1 to 100 characters")
+            if not 0 < len(f["organization"]) <= 100 or CONTROL_RE.search(f["organization"]):
+                self.err("fleet.toml", "organization: 1 to 100 characters, on one line")
             if not SERVER_RE.fullmatch(f["server"]):
                 self.err("fleet.toml", "server: a name or address, optionally :PORT")
             try:

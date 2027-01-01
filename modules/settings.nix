@@ -34,6 +34,23 @@ let
   firewall = s.firewall or "managed"; # "managed" | "not-managed"
   listed = firewall == "managed" && has "firewall"; # mos-config wrote the ports: exactly those
   fw = config.networking.firewall;
+  # These two end up in a script root runs and on the kernel's command line: nothing else fits.
+  chargeLimit =
+    if builtins.isInt s.charge_limit && s.charge_limit >= 1 && s.charge_limit <= 100 then
+      toString s.charge_limit
+    else
+      throw "meccanicos.toml: charge_limit must be a whole number from 1 to 100";
+  gpu =
+    if
+      builtins.elem s.gpu [
+        "auto"
+        "nvidia"
+        "open"
+      ]
+    then
+      s.gpu
+    else
+      throw "meccanicos.toml: gpu must be auto, nvidia or open";
   lidAction = {
     suspend = "suspend";
     hibernate = "hibernate";
@@ -89,12 +106,12 @@ in
     ))
     # Over local.nix's (the installer writes one there).
     (lib.mkIf (has "hostname") { networking.hostName = lib.mkForce s.hostname; })
-    (lib.mkIf (has "gpu" && s.gpu != "auto") { boot.kernelParams = [ "meccanicos.gpu=${s.gpu}" ]; })
+    (lib.mkIf (has "gpu" && gpu != "auto") { boot.kernelParams = [ "meccanicos.gpu=${gpu}" ]; })
     # Laptops that can stop charging early expose the threshold in sysfs.
     # Some firmware forgets it while asleep: set again after each wake-up.
     (lib.mkIf (has "charge_limit") {
       systemd.services.mos-charge-limit = {
-        description = "Stop charging the battery at ${toString s.charge_limit}%";
+        description = "Stop charging the battery at ${chargeLimit}%";
         wantedBy = [
           "multi-user.target"
           "post-resume.target"
@@ -103,7 +120,7 @@ in
         serviceConfig.Type = "oneshot";
         script = ''
           for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
-            [ -w "$f" ] && echo ${toString s.charge_limit} > "$f" || true
+            [ -w "$f" ] && echo ${chargeLimit} > "$f" || true
           done
         '';
       };

@@ -746,7 +746,8 @@ The trade-offs are deliberate: a single-user workstation where the disk
 password and the screen lock are the barriers. If others use your computer
 unlocked, or you want a password for `sudo`, set
 `security.sudo.wheelNeedsPassword = true` in `/etc/nixos/local.nix` and run
-`mos-rebuild`. The stick's system part is not encrypted (it is the same ISO
+`mos-rebuild` (your user is then no longer a trusted user of Nix either, which
+would be a way around the password). The stick's system part is not encrypted (it is the same ISO
 everyone downloads); only your vaults and persistent home are.
 
 ### Logins and SSH attacks

@@ -67,6 +67,11 @@ UNLOCK_METHODS = {
     "fido2": "a FIDO2 security key at power-on",
 }
 PIN_MIN = 6
+# As in mos_fleet/repo.py: what fits on one line of the files written here, and age public keys.
+CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+SERVER_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,252})(:[0-9]{1,5})?")
+PROFILE_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+AGE_RE = re.compile(r"age1(?:pq1)?[02-9ac-hj-np-z]{58,}")
 
 # ----------------------------------------------------------------- data ----
 # (label, xkb layout, xkb variant, console keymap)
@@ -235,13 +240,22 @@ LANG_BY_LOCALE = {loc: label for label, loc in LANGUAGES}
 COUNTRY = {c[0]: c for c in COUNTRIES}
 
 
+def no_follow(path, flags):
+    return os.open(path, flags | os.O_NOFOLLOW, 0o600)
+
+
+def open_log():
+    """The log, to add to: never through a link somebody else left in /tmp."""
+    return open(LOG, "a", opener=no_follow)
+
+
 def run(cmd, check=True, input=None, capture=False, quiet=False, env=None):
     """Run a command, log it, raise on failure."""
     if isinstance(cmd, str):
         shown, args, shell = cmd, cmd, True
     else:
         shown, args, shell = " ".join(shlex.quote(c) for c in cmd), cmd, False
-    with open(LOG, "a") as log:
+    with open_log() as log:
         log.write(f"$ {shown}\n")
     r = subprocess.run(
         args,
@@ -252,7 +266,7 @@ def run(cmd, check=True, input=None, capture=False, quiet=False, env=None):
         env=None if env is None else {**os.environ, **env},
     )
     out = r.stdout.decode(errors="replace")
-    with open(LOG, "a") as log:
+    with open_log() as log:
         log.write(out)
     if not quiet and not capture and out.strip():
         for line in out.rstrip().splitlines()[-15:]:
@@ -265,7 +279,7 @@ def run(cmd, check=True, input=None, capture=False, quiet=False, env=None):
 def run_secret(cmd, input=None, env=None):
     """Run a command whose output is secret (a recovery key, a sealed key):
     only the command goes to the log. Returns stdout; raises on failure."""
-    with open(LOG, "a") as log:
+    with open_log() as log:
         log.write(f"$ {' '.join(shlex.quote(c) for c in cmd)}   (output not logged)\n")
     r = subprocess.run(cmd, input=input, capture_output=True, text=True,
                        env=None if env is None else {**os.environ, **env})
@@ -297,7 +311,7 @@ def run_with_progress(cmd, total, where):
     """Run a long command (nixos-install) showing a progress bar, measured by
     how much `where` has filled up against the expected `total` bytes."""
     shown = " ".join(shlex.quote(c) for c in cmd)
-    with open(LOG, "a") as log:
+    with open_log() as log:
         log.write(f"$ {shown}\n")
         log.flush()
         base = used_bytes(where)
@@ -516,6 +530,12 @@ def load_bundle(d):
             x = x.get(k) if isinstance(x, dict) else None
         if not x:
             raise ValueError(f"corporate.config: missing {'.'.join(path)}")
+        if not isinstance(x, str) or CONTROL_RE.search(x):  # it goes into local.nix, fleet.toml
+            raise ValueError(f"corporate.config: {'.'.join(path)} must be one line of text")
+    if not PROFILE_RE.fullmatch(c["profile"]):
+        raise ValueError(f"corporate.config: bad profile {c['profile']!r}")
+    if not SERVER_RE.fullmatch(c["server"]):
+        raise ValueError(f"corporate.config: bad server {c['server']!r}")
     if not HOSTNAME_RE.fullmatch(c["hostname"]):
         raise ValueError(f"corporate.config: bad computer name {c['hostname']!r}")
     m = c["unlock"]["method"]
@@ -523,6 +543,8 @@ def load_bundle(d):
         raise ValueError(f"corporate.config: unlock method must be one of {', '.join(UNLOCK_METHODS)}")
     if m == "tang" and not (c["unlock"].get("tang_url") and c["unlock"].get("tang_thumbprint")):
         raise ValueError("corporate.config: tang needs unlock.tang_url and unlock.tang_thumbprint")
+    if m == "tang" and not re.fullmatch(r"http://[A-Za-z0-9.-]+(:[0-9]{1,5})?", str(c["unlock"]["tang_url"])):
+        raise ValueError("corporate.config: unlock.tang_url must be http://NAME[:PORT]")
     if m == "tang" and c["unlock"].get("tang_tpm") == "required" and not os.path.exists("/dev/tpmrm0"):
         raise ValueError("this PC has no TPM, and Tang alone is not post-quantum: prepare it again with "
                          "--unlock tpm-pin or fido2 (or --allow-tang-only)")
@@ -533,8 +555,12 @@ def load_bundle(d):
     for f in ("enroll.key", "admins.txt"):
         if not os.path.isfile(os.path.join(d, f)):
             raise ValueError(f"{f} is missing next to corporate.config (already used? prepare it again)")
-    if not admin_keys(d):
+    keys = admin_keys(d)
+    if not keys:
         raise ValueError("admins.txt has no age public key (age1...): nobody could read the recovery key")
+    for k in keys:
+        if not AGE_RE.fullmatch(k):
+            raise ValueError(f"admins.txt: not an age public key: {k[:80]!r}")
     return c
 
 
@@ -973,7 +999,12 @@ def edit(scr, f, key):
 
 
 def validate(v, org=None):
-    errs = []
+    # Each ends up on a line of its own (chpasswd, a Wi-Fi profile, local.nix): a line
+    # break would start another one.
+    errs = [f"{label}: no line breaks or control characters." for k, label in (
+        ("fullname", "Full name"), ("password", "User password"), ("luks_password", "Disk password"),
+        ("pin", "Disk PIN"), ("wifi", "Wi-Fi network"), ("wifi_password", "Wi-Fi password"))
+        if CONTROL_RE.search(v.get(k) or "")]
     if org:
         if org[1]["unlock"]["method"] == "tpm-pin" and len(v["pin"]) < PIN_MIN:
             errs.append(f"Set the disk PIN ({PIN_MIN}+ characters).")
@@ -1151,9 +1182,16 @@ def make_filesystems(efi):
     run(["mount", "-o", "umask=0077", efi, f"{TARGET}/boot"])
 
 
+def create_private(path, text):
+    """A new file only root reads; what was there (a file, a link) is replaced, not followed."""
+    if os.path.lexists(path):
+        os.remove(path)
+    with open(path, "x", opener=no_follow) as fh:
+        fh.write(text)
+
+
 def start_log():
-    open(LOG, "w").close()
-    os.chmod(LOG, 0o600)
+    create_private(LOG, "")
     print(f"\033[1m{NAME} installer\033[0m — log: {LOG}")
 
 
@@ -1228,9 +1266,7 @@ RUNDIR = "/run/mos-install"  # tmpfs: never on a disk
 def secret_file(name, text):
     os.makedirs(RUNDIR, mode=0o700, exist_ok=True)
     path = os.path.join(RUNDIR, name)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(text)
+    create_private(path, text)
     return path
 
 
@@ -1273,6 +1309,12 @@ def preflight(c, d):
         os.remove(probe)
     except OSError as e:
         raise RuntimeError(f"Can't write to the stick ({e}): its recovery key goes there. Nothing was erased.")
+    if not TEST:  # age itself: it also finds a mistyped key (they end in a checksum)
+        r = subprocess.run(["age", "-a", *[x for k in admin_keys(d) for x in ("-r", k)]], input="test\n",
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"admins.txt: age can't encrypt the recovery key for the admins "
+                               f"({r.stderr.strip()[:200]}): prepare the stick again. Nothing was erased.")
     print(f"    ok   tools, {method} hardware, the stick takes the recovery key")
     host, _, port = c["server"].partition(":")
     r = subprocess.run(["ssh-keyscan", "-T", "10", "-t", "ed25519", "-p", port or "22", host],

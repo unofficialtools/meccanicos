@@ -235,9 +235,9 @@ $ mos-fleet host add ws-001
 ```
 
 It shows the fingerprint the computer sent: **compare it** with the one the
-installer showed. Then it writes `hosts/ws-001/` and commits. Look at the
-files there (the computer wrote its own `hardware-configuration.nix` and
-`local.nix`), and push:
+installer showed. It also shows the files the computer wrote
+(`hardware-configuration.nix`, `local.nix`): read them, the server builds them
+as part of its system. Then it writes `hosts/ws-001/` and commits; push:
 
 ```sh
 $ mos-fleet push

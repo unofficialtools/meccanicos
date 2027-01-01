@@ -196,6 +196,31 @@ class Dotfiles(unittest.TestCase):
             with tarfile.open(os.path.join(folder, "dotfiles.tar.gz.age")) as tar:  # the fake age doesn't encrypt
                 self.assertEqual(sorted(tar.getnames()), [".bashrc", ".ssh/id_ed25519"])
 
+    def test_dotfiles_stay_inside_the_home_folder(self):
+        with tempfile.TemporaryDirectory() as t:
+            home, folder, out = (os.path.join(t, d) for d in ("home", "export", "outside"))
+            for d in (home, folder, out):
+                os.makedirs(d)
+            write(out, "file", "mine")
+            write(home, ".bashrc", "old")
+            os.symlink(out, os.path.join(home, "link"))
+            with tarfile.open(os.path.join(folder, "dotfiles.tar.gz"), "w:gz") as tar:
+                for name in (".bashrc", "a/../../outside/file", "link/file"):
+                    m = tarfile.TarInfo(name)
+                    m.size = 3
+                    tar.addfile(m, io.BytesIO(b"new"))
+            with patch.object(c, "HOME", home), contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                cfg.import_dotfiles(folder, yes=True)
+                self.assertEqual(os.listdir(out), ["file"])  # not even a .bak
+                with open(os.path.join(out, "file")) as fh:
+                    self.assertEqual(fh.read(), "mine")
+                with open(os.path.join(home, ".bashrc")) as fh:
+                    self.assertEqual(fh.read(), "new")
+                cfg.export_dotfiles(folder, [".bashrc", "../outside", "/etc/hostname"], False)
+            with tarfile.open(os.path.join(folder, "dotfiles.tar.gz")) as tar:
+                self.assertEqual(tar.getnames(), [".bashrc"])
+
 
 if __name__ == "__main__":
     unittest.main()

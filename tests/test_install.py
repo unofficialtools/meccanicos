@@ -65,6 +65,14 @@ class Config(unittest.TestCase):
                 code, installed, _ = self.main({**GOOD, **bad})
                 self.assertEqual((code, installed), (1, False))
 
+    def test_no_line_breaks(self):
+        # chpasswd reads "user:password" lines: this one would set root's password too.
+        for k in ("password", "luks_password", "wifi", "wifi_password", "fullname"):
+            with self.subTest(k=k):
+                code, installed, out = self.main({**GOOD, k: "a-long-enough-one\nroot:pwned"})
+                self.assertEqual((code, installed), (1, False))
+                self.assertIn("no line breaks", out)
+
     def test_only_a_disk_that_may_be_erased(self):
         code, installed, out = self.main({**GOOD, "disk": "/dev/sda"})
         self.assertEqual((code, installed), (1, False))
@@ -74,6 +82,52 @@ class Config(unittest.TestCase):
     def test_not_text(self):
         code, installed, _ = self.main({**GOOD, "password": 12345678})
         self.assertEqual((code, installed), (1, False))
+
+
+class Bundle(unittest.TestCase):
+    CONF = {"version": 3, "organization": "Example Corp", "hostname": "ws1", "profile": "office", "server": "hq:22",
+            "server_host_key": "ssh-ed25519 AAAA"}
+
+    def load(self, admin="age1" + "q" * 58, **changed):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "corporate.config"), "w") as fh:
+                fh.writelines(f"{k} = {json.dumps(v)}\n" for k, v in {**self.CONF, **changed}.items())
+                fh.write('[unlock]\nmethod = "fido2"\n')
+            for name, text in (("enroll.key", "k"), ("admins.txt", admin)):
+                with open(os.path.join(d, name), "w") as fh:
+                    fh.write(text + "\n")
+            return mi.load_bundle(d)
+
+    def test_good(self):
+        self.assertEqual(self.load()["hostname"], "ws1")
+
+    def test_nothing_that_could_leave_its_line(self):
+        for bad in ({"organization": "X\n  security.sudo.enable = false;"}, {"profile": "a\nb"},
+                    {"server": "-oProxyCommand=x"}, {"organization": ["X"]}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.load(**bad)
+
+    def test_a_bad_admin_key_is_found_before_erasing(self):
+        with self.assertRaises(ValueError):
+            self.load(admin="age1short")
+
+
+class Private(unittest.TestCase):
+    def test_links_are_replaced_not_followed(self):
+        with tempfile.TemporaryDirectory() as d:
+            other, log = os.path.join(d, "other"), os.path.join(d, "log")
+            with open(other, "w") as fh:
+                fh.write("mine")
+            os.symlink(other, log)
+            with patch.object(mi, "LOG", log):
+                with self.assertRaises(OSError):
+                    mi.open_log()
+                mi.create_private(log, "")
+                with mi.open_log() as fh:
+                    fh.write("x")
+            self.assertEqual(os.stat(log).st_mode & 0o777, 0o600)
+            with open(other) as fh:
+                self.assertEqual(fh.read(), "mine")
 
 
 class Erase(unittest.TestCase):

@@ -30,6 +30,7 @@ password_attempts_per_hour = 5      # wrong current passwords (mos-passwd), per 
 relay_wait_seconds = 45             # `mos-fleet shell`: waiting for the computer
 max_enroll_days = 30
 max_job_seconds = 86400
+host_mb_per_day = 200               # facts, logs and switch results kept from one computer a day
 keep_reports_days = 14
 keep_jobs_days = 180
 keep_deployments_days = 365

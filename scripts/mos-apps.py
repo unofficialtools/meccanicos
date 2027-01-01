@@ -352,7 +352,9 @@ def envrc(folder):
 
 
 def here_split(folder):
-    """(lines before, apps, lines after) of folder's .envrc."""
+    """(lines before, apps, lines after) of folder's .envrc. The block may come
+    with a downloaded project: a line in it that isn't just app names is shell
+    code like any other, so it counts as one of the lines before."""
     try:
         with open(envrc(folder)) as f:
             lines = f.read().splitlines()
@@ -363,12 +365,14 @@ def here_split(folder):
         e = next(i for i in range(b, len(lines)) if lines[i].strip() == END)
     except StopIteration:
         return lines, [], []
-    apps = []
+    apps, foreign = [], []
     for line in lines[b + 1:e]:
         words = line.split()
-        if words[:3] == ["use", "nix", "-p"]:
+        if words[:3] == ["use", "nix", "-p"] and all(NAME_RE.fullmatch(w) for w in words[3:]):
             apps += words[3:]
-    return lines[:b], apps, lines[e + 1:]
+        elif line.strip():
+            foreign.append(line)
+    return lines[:b] + foreign, list(dict.fromkeys(apps)), lines[e + 1:]
 
 
 def here_allowed(folder):
@@ -426,7 +430,9 @@ def here_write(folder, apps):
         if os.path.exists(path):
             os.remove(path)
         return False, True
-    with open(path + ".part", "w") as f:
+    if os.path.lexists(path + ".part"):
+        os.remove(path + ".part")
+    with open(path + ".part", "x") as f:  # x: never through a link the project came with
         f.write("\n".join(lines) + "\n")
     os.replace(path + ".part", path)
     return True, here_trust(folder, was_allowed)

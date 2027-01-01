@@ -39,6 +39,15 @@ is_mounted() { mountpoint -q "$DIR" 2>/dev/null; }
 sync_state() { cat "$SYNC_STATE" 2>/dev/null || echo off; }
 save_folder() { mkdir -p "$STATE" && printf '%s\n' "$DIR" >"$FOLDER"; }
 
+# Two-way sync (or a mount) of / or of the home folder would send keys and settings to
+# Dropbox, and changes made there into the system.
+safe_folder() {
+    local home
+    home=$(realpath -m -- "$HOME")
+    [[ $DIR != / && $home/ != "$DIR"/* ]] ||
+        die "$DIR holds your whole home folder: choose a folder inside it (MECCANICOS_DROPBOX_DIR=...)."
+}
+
 # Run a command with a spinner and a note on stderr until it is done (for
 # quiet waits on the network); just the note when stderr is not a terminal.
 spin() {
@@ -59,6 +68,7 @@ spin() {
 }
 
 login() {
+    safe_folder
     if have_remote && [[ ${1:-} != --force ]]; then
         echo "Already connected to Dropbox (mos-dropbox logout first to use another account)."
         return
@@ -78,10 +88,19 @@ Sign in; it then prints a token like {"access_token":"...",...}.
 Paste that whole line here. (Or: reconnect with  ssh -L 53682:localhost:53682 ...
 and run  mos-dropbox login --browser .)
 EOF
-        local token
-        read -r -p "Token: " token
+        local token conf
+        read -r -s -p "Token (not shown as you paste it): " token
+        echo
         [[ $token == '{'*'}' ]] || die "that does not look like a token (it starts with { and ends with })."
-        rclone config create "$REMOTE" dropbox token "$token" --non-interactive >/dev/null
+        # Into rclone's file, not on a command line: every user can list those.
+        conf=$(rclone config file | tail -n1)
+        [[ $conf == /* ]] || die "rclone did not say where its settings are (rclone config file)."
+        if grep -qs '^RCLONE_ENCRYPT_V' "$conf"; then
+            die "rclone's settings are encrypted with a password: use  mos-dropbox login --browser"
+        fi
+        have_remote && rclone config delete "$REMOTE"
+        mkdir -p "$(dirname "$conf")"
+        (umask 077 && printf '\n[%s]\ntype = dropbox\ntoken = %s\n' "$REMOTE" "$token" >>"$conf")
     fi
     have_remote || die "the Dropbox account was not saved."
     save_folder
@@ -89,6 +108,7 @@ EOF
 }
 
 mount_it() {
+    safe_folder
     need_remote
     is_mounted && { echo "Dropbox is already mounted at $DIR"; return; }
     [[ $(sync_state) == off ]] ||
@@ -111,6 +131,7 @@ unmount_it() {
 # sides (--resync); after that, changes go both ways and newer edits win. The
 # merge is for one account and folder: another folder needs sync --resync.
 sync_once() {
+    safe_folder
     need_remote
     mkdir -p "$DIR" "$STATE"
     local first=() pair="$REMOTE: $DIR" was

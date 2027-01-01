@@ -1396,7 +1396,10 @@ def secret(rel):
 def export_dotfiles(folder, include, secrets):
     picked, skipped = [], []
     for item in include:
-        full = os.path.join(c.HOME, item)
+        full = os.path.normpath(os.path.join(c.HOME, item))
+        if not full.startswith(os.path.normpath(c.HOME) + os.sep):
+            c.warn(f"left out: {item} (only files inside your home folder)")
+            continue
         found = [full] if os.path.isfile(full) else \
             [os.path.join(d, f) for d, _, fs in os.walk(full) for f in fs] if os.path.isdir(full) else []
         for f in found:
@@ -1503,13 +1506,23 @@ def import_dotfiles(folder, yes=False):
     else:
         raise c.Failed(f"no dotfiles.tar.gz next to the settings in {folder}")
     with archive as tar:
-        members = [m for m in tar.getmembers() if m.isfile() and not m.name.startswith(("/", ".."))]
+        home, members = os.path.realpath(c.HOME), []
+        for m in tar.getmembers():
+            if not m.isfile():
+                continue
+            # Where it would really land: a name with "..", or a folder that is a link, can lead out.
+            if os.path.realpath(os.path.join(home, m.name)).startswith(home + os.sep):
+                members.append(m)
+            else:
+                c.warn(f"left out: {m.name} (outside your home folder)")
         clash = [m.name for m in members if os.path.exists(os.path.join(c.HOME, m.name))]
         c.info(f"{len(members)} files; {len(clash)} replace yours (kept as NAME.bak)")
         if agreed("Restore them?", yes):
             for m in members:
                 dst = os.path.join(c.HOME, m.name)
                 if os.path.exists(dst):
+                    if os.path.islink(dst + ".bak"):  # replaced, not written through
+                        os.remove(dst + ".bak")
                     shutil.copy2(dst, dst + ".bak")
                 tar.extract(m, c.HOME, filter="data") if hasattr(tarfile, "data_filter") else tar.extract(m, c.HOME)
             c.ok("dotfiles restored")

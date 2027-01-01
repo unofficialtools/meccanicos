@@ -9,7 +9,8 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts
 # Each says what it was asked; rclone bisync exits with $FAKE_BISYNC and
 # systemctl with $FAKE_SYSTEMCTL (default 0).
 FAKES = {
-    "rclone": 'case "$1" in listremotes) echo dropbox: ;; bisync) exit "${FAKE_BISYNC:-0}" ;; esac',
+    "rclone": 'case "$1 $2" in "config file") echo "Configuration file is stored at:"; echo "$FAKE_CONF"; exit ;; esac; '
+              'case "$1" in listremotes) [ -z "$FAKE_CONF" ] || grep -qs dropbox "$FAKE_CONF" || exit 0; echo dropbox: ;; bisync) exit "${FAKE_BISYNC:-0}" ;; esac',
     "systemctl": 'exit "${FAKE_SYSTEMCTL:-0}"',
     "flock": 'shift 2; exec "$@"',
     "mountpoint": "exit 1",
@@ -36,6 +37,27 @@ class Sync(unittest.TestCase):
     def run_(self, *args, **env):
         return subprocess.run(["bash", SCRIPT, *args], env=dict(self.env, **env),
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def test_not_the_home_folder_nor_above_it(self):
+        for folder in (self.home, os.path.dirname(self.home), "/"):
+            with self.subTest(folder=folder):
+                p = self.run_("sync", MECCANICOS_DROPBOX_DIR=folder)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("holds your whole home folder", p.stderr)
+        with open(self.log) as f:
+            self.assertNotIn("bisync", f.read())
+
+    def test_the_token_is_not_on_a_command_line(self):
+        conf = os.path.join(self.tmp.name, "conf", "rclone.conf")
+        token = '{"access_token":"s3cret"}'
+        p = subprocess.run(["bash", SCRIPT, "login"], env=dict(self.env, FAKE_CONF=conf),
+                           capture_output=True, text=True, input=token + "\n")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with open(conf) as f:
+            self.assertEqual(f.read(), f"\n[dropbox]\ntype = dropbox\ntoken = {token}\n")
+        self.assertEqual(os.stat(conf).st_mode & 0o777, 0o600)
+        with open(self.log) as f:
+            self.assertNotIn("s3cret", f.read() + p.stdout + p.stderr)
 
     def read(self, name):
         try:

@@ -264,7 +264,7 @@ class Agent:
                 if t >= next_facts:
                     next_facts = t + interval
                     self.send({"t": "facts", "agent": VERSION, "system": current_system(), "facts": facts()})
-                    self.apply_passwords(self.current_hashes())  # again what failed before
+                    self.apply_passwords()  # again what failed before
                 if t >= next_logs:
                     next_logs = t + CFG["logs_every_seconds"]
                     self.send_logs()
@@ -434,9 +434,19 @@ class Agent:
         return r.returncode, f"exit {r.returncode}\n{r.stdout}{r.stderr}"
 
     # ---- people
-    def apply_passwords(self, hashes):
-        """Returns the people whose password could not be set here (tried again later)."""
+    def apply_passwords(self, hashes=None, changed=None):
+        """The server's list, or (None) the one kept here, with one person's changed
+        password (NAME, HASH). Returns the people whose password could not be set here
+        (tried again later)."""
         with self.pw_lock:  # the session and mos-passwd's socket both apply them
+            if hashes is None:
+                # Read under the lock: a list read before it could bring back somebody the
+                # server has removed meanwhile.
+                hashes = self.current_hashes()
+                if changed:
+                    if changed[0] not in hashes:
+                        return [changed[0]]
+                    hashes[changed[0]] = changed[1]
             return self._apply_passwords(hashes)
 
     def _apply_passwords(self, hashes):
@@ -653,7 +663,7 @@ class Agent:
             if not res:
                 return reply(False, "the server didn't answer: try again")
             if res.get("ok"):
-                if self.apply_passwords({**self.current_hashes(), person: h}):
+                if self.apply_passwords(changed=(person, h)):
                     return reply(False, "Password changed on the server, but not yet on this computer (it tries "
                                         "again by itself); other computers get it when they next connect.")
                 return reply(True, "Password changed here and on the server; the organization's other "

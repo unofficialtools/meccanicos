@@ -555,7 +555,9 @@ in
       "nix-command"
       "flakes"
     ];
-    trusted-users = [ "@wheel" ];
+    # A trusted user can become root through the Nix daemon: wheel only where its sudo
+    # asks no password anyway, or that password would protect nothing.
+    trusted-users = lib.optional (!config.security.sudo.wheelNeedsPassword) "@wheel";
   };
   # Identical files in the store become one (hard links), weekly, instead of
   # after every build (auto-optimise-store), which slowed each update down.

@@ -1,5 +1,5 @@
 name: CI
-# The quick jobs (lint, eval, mos-usb) run on every push to any branch; the
+# The quick jobs (lint, unit-tests, eval, mos-usb) run on every push to any branch; the
 # slow VM tests on pushes to main, and on demand. release.yml runs it too
 # (workflow_call), for the tag's commit, before it publishes anything.
 on:
@@ -18,6 +18,12 @@ on:
         description: Run the (slow) VM tests
         type: boolean
         default: false
+    secrets:
+      CACHIX_AUTH_TOKEN:
+        required: false
+
+permissions:
+  contents: read
 
 concurrency:
   # github.workflow: called by Release, it is "Release", so a release built by
@@ -38,6 +44,17 @@ jobs:
           python3 -m pyflakes scripts/*.py scripts/mos/*.py scripts/lib/*.py scripts/mos_fleet/*.py branding/generate.py tests/*.py
       - name: tutorial scenes point only at their own bullets
         run: python3 tests/tutorial_points.py
+
+  unit-tests:
+    # The Python tools and shell scripts, against stand-in commands: no Nix, no VM.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: unittest (pydal, as in modules/mos-fleet-package.nix, for the fleet server's)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pydal
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s tests -p 'test_*.py'
 
   mos-usb:
     runs-on: ubuntu-latest
@@ -81,7 +98,7 @@ jobs:
     # Building the ISO and booting it takes a while: run on main, on demand
     # and before a release (inputs: from workflow_dispatch or workflow_call).
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.vm-tests
-    needs: [lint, eval, mos-usb]
+    needs: [lint, unit-tests, eval, mos-usb]
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:

@@ -20,7 +20,7 @@ import tempfile
 
 from . import settings
 from .common import SERVER_ALIAS, Fail, pq_kex, run, say, split_server, toml_dump, warn, write_atomic
-from .repo import (ADMINS, AGE_RE, is_pq, HOST_FILES, HOST_RE, PERSON_RE, PROFILE_RE, UNLOCK, Repo, fingerprint,
+from .repo import (ADMINS, AGE_RE, CONTROL_RE, is_pq, HOST_FILES, HOST_RE, PERSON_RE, PROFILE_RE, UNLOCK, Repo, fingerprint,
                    read_toml, ssh_key)
 
 CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mos-fleet")
@@ -323,6 +323,9 @@ def cmd_init(a):
     d = os.path.abspath(os.path.expanduser(a.dir or CFG["repo"]))
     if os.path.exists(os.path.join(d, "fleet.toml")):
         raise Fail(f"{d} already holds a fleet repository.")
+    if os.path.lexists(d) and not (os.path.isdir(d) and not os.listdir(d)):
+        raise Fail(f"{d} isn't an empty folder: everything in it would go into the repository, and to the "
+                   "server. Choose a new one (--dir).")
     if not PERSON_RE.fullmatch(a.admin):
         raise Fail("--admin: your user name (lowercase letters, digits, - and _)")
     key = keyscan(a.server, a.fingerprint)
@@ -660,6 +663,11 @@ def host_prepare(a, r):
     say(f"After its first start it introduces itself to the server; then: mos-fleet host add {a.name}")
 
 
+def printable(x):
+    """Text a computer sent, for the terminal: no escape sequences, nothing hidden."""
+    return "\n".join(CONTROL_RE.sub("?", line.replace("\t", "    ")) for line in str(x).split("\n"))
+
+
 def host_add(a, r):
     e = json.loads(remote(r, "enroll-show", a.name))
     if not e.get("used_on"):
@@ -670,10 +678,15 @@ def host_add(a, r):
     facts = e.get("facts") or {}
     say(f"{a.name} introduced itself on {e['used_on']} UTC from {e.get('address')}:")
     say(f"   host key   {fingerprint(key)}")
-    say(f"   hostname   {facts.get('hostname', '?')}, {facts.get('os', '')}")
+    say(printable(f"   hostname   {facts.get('hostname', '?')}, {facts.get('os', '')}"))
     for dk in facts.get("disks", {}).get("blockdevices", []) if isinstance(facts.get("disks"), dict) else []:
-        say(f"   disk       {dk.get('name')} {dk.get('size')} {dk.get('model') or ''} {dk.get('serial') or ''}")
-    say(f"   files      {', '.join(sorted(e.get('files') or {})) or '-'}")
+        say(printable(f"   disk       {dk.get('name')} {dk.get('size')} {dk.get('model') or ''} {dk.get('serial') or ''}"))
+    files = {f: e["files"][f] for f in HOST_FILES if f in (e.get("files") or {})}
+    say(f"   files      {', '.join(files) or '-'}")
+    for f, text in files.items():
+        say(f"\n---- {f}, as the computer wrote it")
+        say("\n".join("    " + line for line in printable(text).rstrip("\n").split("\n")))
+    say("\nRead its files: the server builds them as part of that computer's system.")
     say("Compare the host key with the one the installer showed on that computer's screen.")
     if not a.yes and input("Add it to the fleet? [y/N] ").strip().lower() != "y":
         raise Fail("Not added.")

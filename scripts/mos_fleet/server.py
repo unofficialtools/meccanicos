@@ -118,6 +118,7 @@ def open_state(migrate=False):
            Field("created_on", "datetime"), Field("expires", "datetime"), Field("used_on", "datetime"),
            Field("host_key", length=1024), Field("files", "text"), Field("facts", "text"),
            Field("address"), Field("added_on", "datetime"))
+    define(db, migrate, "quota", Field("host", unique=True), Field("day"), Field("used", "integer"))
     if migrate:
         if old_jobs:
             db.executesql('UPDATE "job" SET "received_on" = "delivered_on" WHERE "delivered_on" IS NOT NULL')
@@ -183,12 +184,18 @@ def check_rev(rev, where):
     return Repo(where)
 
 
-def main_repo():
-    if os.path.isfile(os.path.join(MAIN, "fleet.toml")):
-        r = Repo(MAIN)
+def valid_repo(d):
+    if os.path.isfile(os.path.join(d, "fleet.toml")):
+        r = Repo(d)
         if not r.errors:
             return r
     return None
+
+
+def main_repo():
+    """The newest valid main branch. None says it can't be read now (or nothing was pushed
+    yet), never that the fleet is empty: nobody is removed because of it."""
+    return valid_repo(MAIN) or valid_repo(f"{MAIN}.old")  # .old: while refresh puts a new one in place
 
 
 def main_rev():
@@ -219,7 +226,7 @@ def refresh(db=None, sdb=None):
     sdb = sdb or open_secrets()
     with Lock("refresh.lock"):
         rev = heads().get("main")
-        if rev and rev != main_rev():
+        if rev and (rev != main_rev() or not valid_repo(MAIN)):  # new, or its files are damaged
             tmp = f"{MAIN}.new"
             r = check_rev(rev, tmp)
             if r.errors:
@@ -227,8 +234,8 @@ def refresh(db=None, sdb=None):
             else:
                 with open(os.path.join(tmp, ".rev"), "w") as fh:
                     fh.write(rev + "\n")
-                shutil.rmtree(f"{MAIN}.old", ignore_errors=True)
-                if os.path.exists(MAIN):
+                if os.path.exists(MAIN):  # else .old, if there, is the only one
+                    shutil.rmtree(f"{MAIN}.old", ignore_errors=True)
                     os.rename(MAIN, f"{MAIN}.old")
                 os.rename(tmp, MAIN)
                 shutil.rmtree(f"{MAIN}.old", ignore_errors=True)
@@ -250,17 +257,35 @@ def refresh(db=None, sdb=None):
                 rk.update_record(confirmed=True)
             db((db.enrollment.host == h) & (db.enrollment.host_key == t["_key"])
                & (db.enrollment.added_on == None)).update(added_on=now())  # noqa: E711
-        db((db.host.in_repo == True) & ~db.host.name.belongs(sorted(names) or [""])).update(  # noqa: E712
-            in_repo=False, desired_system=None, desired_rev=None)
+        if repo:
+            db((db.host.in_repo == True) & ~db.host.name.belongs(sorted(names) or [""])).update(  # noqa: E712
+                in_repo=False, desired_system=None, desired_rev=None)
+        elif rev:
+            warn(f"main {rev[:12]} can't be read: the computers and the keys stay as they were")
         db.commit()
         sdb.commit()
         write_keys(db, repo)
     return repo
 
 
+def update_keys(db):
+    """keys.json again, after a change to the enrollments (not while refresh writes it)."""
+    with Lock("refresh.lock"):
+        write_keys(db, main_repo())
+
+
 def write_keys(db, repo):
+    """Who may connect. Without a readable repository, the admins and computers of before:
+    an empty list would lock everyone out, the admins who can repair it too."""
     t = now()
     data = {"admins": {}, "hosts": {}, "enroll": {}}
+    if not repo:
+        try:
+            with open(os.path.join(STATE, "keys.json")) as fh:
+                old = json.load(fh)
+            data.update({k: old[k] for k in ("admins", "hosts")})
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
     if repo:
         data["admins"] = {n: p["_keys"] for n, p in repo.admins().items() if p.get("_keys")}
         data["hosts"] = {h: v["_key"] for h, v in repo.hosts.items()}
@@ -298,7 +323,7 @@ class HostSession:
         self.db, self.sdb = open_state(), open_secrets()
         self.io = Lines(0, 1)
         self.sent_desired = self.sent_pw = self.repo_rev = self.repo = None
-        self.next_pw = self.seen = 0
+        self.next_pw = self.next_repo = self.seen = 0
         self.started = now()
         self.hello = self.acks = False  # the agent said hello; it acknowledges jobs (agent 3)
         self.sent_jobs = set()
@@ -333,10 +358,16 @@ class HostSession:
     def tick(self):
         db = self.db
         rev = main_rev()
-        if rev != self.repo_rev:
-            self.repo_rev, self.repo = rev, main_repo()
-            self.sent_pw, self.next_pw = None, 0
-        if not self.repo or self.name not in self.repo.hosts:
+        if (rev != self.repo_rev or not self.repo) and time.time() >= self.next_repo:
+            repo = main_repo()
+            if repo:
+                self.repo_rev, self.repo = rev, repo
+                self.sent_pw, self.next_pw = None, 0
+            else:
+                self.next_repo = time.time() + 10  # unreadable: the one before stays, for now
+        if not self.repo:
+            return True
+        if self.name not in self.repo.hosts:
             self.io.send({"t": "bye", "reason": "this computer is no longer in the fleet repository"})
             return False
         row = db.host(name=self.name)
@@ -373,6 +404,19 @@ class HostSession:
             self.sdb.commit()
         return True
 
+    def over_quota(self, size):
+        """Count SIZE bytes this computer adds to the database; True when it is past what it
+        may add in a day (CFG: host_mb_per_day), so one computer can't fill the server's disk."""
+        db, q, day, limit = self.db, self.db.quota, now().strftime("%Y-%m-%d"), CFG["host_mb_per_day"] << 20
+        if not db((q.host == self.name) & (q.day == day)).update(used=q.used + size):
+            db(q.host == self.name).delete()
+            q.insert(host=self.name, day=day, used=size)
+        used = q(host=self.name).used
+        if used > limit >= used - size:  # said once a day
+            audit(db, f"host:{self.name}", "over-quota", self.name,
+                  f"more than {CFG['host_mb_per_day']} MB today: its facts and logs wait until tomorrow (UTC)")
+        return used > limit
+
     # ---- agent -> server
     def handle(self, m):
         db, t = self.db, m.get("t")
@@ -384,7 +428,8 @@ class HostSession:
             text = dumps(facts)
             if len(text) > 256 << 10:
                 return
-            db.report.insert(host=self.name, time=now(), facts=text)
+            if not self.over_quota(len(text) + 100):
+                db.report.insert(host=self.name, time=now(), facts=text)
             cur = m.get("system")
             db(db.host.name == self.name).update(
                 agent_version=clip(m.get("agent"), 40), nixos_version=clip(facts.get("os"), 120),
@@ -417,6 +462,9 @@ class HostSession:
                                  boot_id=clip(e.get("boot"), 64), unit=clip(e.get("unit"), 128),
                                  priority=max(0, min(7, prio)), message=clip(e.get("msg"), 4096)))
             if rows:
+                if self.over_quota(sum(len(r["message"] or "") + 200 for r in rows)):
+                    db.commit()
+                    return  # not acknowledged: the agent keeps its place and sends them again later
                 db.log.bulk_insert(rows)
             cursor = clip(m.get("cursor"), 1024)
             db(db.host.name == self.name).update(log_cursor=cursor)
@@ -428,24 +476,30 @@ class HostSession:
                 return
             rev = m.get("rev") if isinstance(m.get("rev"), str) and REV_RE.fullmatch(m.get("rev")) else None
             row = db.host(name=self.name)
+            output = clip(m.get("output"), 64 << 10)
+            over = self.over_quota(len(output or "") + 500)
             if state == "started":
-                db.deployment.insert(host=self.name, rev=rev, from_system=row.current_system, to_system=system,
-                                     started=now(), result="started")
+                if not over:
+                    db.deployment.insert(host=self.name, rev=rev, from_system=row.current_system, to_system=system,
+                                         started=now(), result="started")
             else:
                 d = db((db.deployment.host == self.name) & (db.deployment.to_system == system)).select(
                     orderby=~db.deployment.id, limitby=(0, 1)).first()
-                if not d:
+                if not d and not over:
                     d = db.deployment(db.deployment.insert(host=self.name, rev=rev, to_system=system, started=now()))
-                d.update_record(result=state, finished=now(), output=clip(m.get("output"), 64 << 10))
+                if d:
+                    d.update_record(result=state, finished=now(),
+                                    output="(output not kept: over this computer's daily quota)" if over else output)
                 if state == "ok":
-                    row.update_record(current_system=system, current_rev=rev or d.rev)
+                    row.update_record(current_system=system, current_rev=rev or (d.rev if d else None))
         elif t == "job-got":
             if isinstance(m.get("id"), int):
-                db((db.job.id == m["id"]) & (db.job.host == self.name) & (db.job.received_on == None)).update(  # noqa: E711
-                    received_on=now())
+                # Only a job it was sent: one it only guessed the number of must still reach it.
+                db((db.job.id == m["id"]) & (db.job.host == self.name) & (db.job.delivered_on != None)  # noqa: E711
+                   & (db.job.received_on == None)).update(received_on=now())  # noqa: E711
         elif t == "job-done":
             j = db.job(m.get("id")) if isinstance(m.get("id"), int) else None
-            if j and j.host == self.name and not j.finished_on:
+            if j and j.host == self.name and j.delivered_on and not j.finished_on:
                 code = m.get("code")
                 j.update_record(finished_on=now(), received_on=j.received_on or now(),
                                 exit_code=code if isinstance(code, int) else None,
@@ -465,12 +519,15 @@ class HostSession:
         if not (isinstance(person, str) and PERSON_RE.fullmatch(person)) or not isinstance(old, str) \
                 or not (isinstance(new, str) and HASH_RE.fullmatch(new)) or len(old) > 1024:
             return False, "bad request"
+        if not self.repo:
+            return False, "the server can't read the fleet repository now: try again later"
         if person not in self.repo.allowed(self.name):
             return False, "you can't log in on this computer"
         recent = sdb((sdb.passwd_attempt.person == person) & (sdb.passwd_attempt.ok == False)  # noqa: E712
                      & (sdb.passwd_attempt.time > now() - datetime.timedelta(hours=1))).count()
         if recent >= CFG["password_attempts_per_hour"]:
-            audit(self.db, f"host:{self.name}", "password-locked", person, f"{recent} wrong passwords in an hour")
+            if not self.over_quota(500):
+                audit(self.db, f"host:{self.name}", "password-locked", person, f"{recent} wrong passwords in an hour")
             return False, "too many wrong passwords: try again in an hour, or ask an admin"
         row = sdb.password(person=person)
         if not row:
@@ -607,7 +664,7 @@ def enroll(name):
         sdb.recovery_key.insert(host=name, host_key=host_key, ciphertext=rec, created_on=now(), confirmed=False)
         sdb.commit()
     audit(db, f"enroll:{name}", "enrolled", name, f"from {addr}, host key {fingerprint(host_key)}")
-    write_keys(db, main_repo())
+    update_keys(db)
     out.send({"ok": True, "fingerprint": fingerprint(host_key)})
     return 0
 
@@ -1041,7 +1098,7 @@ class Admin:
                              expires=t + datetime.timedelta(days=max(1, min(a.days, CFG["max_enroll_days"]))))
         db.commit()
         audit(db, self.actor, "enroll-create", a.host, f"profile {a.profile}, unlock {a.unlock}")
-        write_keys(db, repo)
+        update_keys(db)
         self.cmd_info(a)
 
     def cmd_enroll_show(self, a):
@@ -1072,7 +1129,7 @@ class Admin:
         db = self.db
         n = db(db.enrollment.host == a.host).update(expires=now())
         audit(db, self.actor, "enroll-delete", a.host)
-        write_keys(db, main_repo())
+        update_keys(db)
         say(f"{n} enrollment(s) for {a.host} cancelled.")
 
 

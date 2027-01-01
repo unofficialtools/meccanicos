@@ -8,7 +8,16 @@
   nixpkgs.config.allowUnfree = lib.mkForce false;
   nixpkgs.config.allowUnfreePredicate =
     pkg:
-    lib.all (l: builtins.isAttrs l && ((l.free or true) || (l.redistributable or false))) (
-      lib.toList (pkg.meta.license or [ ])
-    );
+    # Asked only about packages nixpkgs calls unfree (one without a licence isn't asked about).
+    # An expression (AND, OR, WITH) has no `free` of its own: nixpkgs works it out.
+    lib.all (
+      l:
+      builtins.isAttrs l
+      && (
+        if l ? licenseType then
+          lib.licenses.isRedistributable l
+        else
+          (l.free or true) || (l.redistributable or false)
+      )
+    ) (lib.toList (pkg.meta.license or [ ]));
 }

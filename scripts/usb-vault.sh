@@ -66,6 +66,9 @@ HEADROOM="${USB_VAULT_HEADROOM:-4G}"
 MAP_MAGIC="MOS-VAULT-MAP-1"
 ISO_LABEL="${ISO_LABEL:-MECCANICOS_LIVE}"
 DATA_MNT="${DATA_MNT:-/run/usb-vault/data}"
+# What is on a stick or in a vault may come from elsewhere: no program in it gets
+# root's rights (setuid), no device file works. (Programs run: people keep scripts there.)
+SAFE_MOUNT=nosuid,nodev
 GUI="${USB_VAULT_GUI:-0}"
 VENTOY_MAP=mos-ventoy # our device-mapper view of the Ventoy partition
 
@@ -281,11 +284,20 @@ read_map() {
         tr -d '\000' | awk -v m="$MAP_MAGIC" 'NR==1 && $0!=m {exit} NR>1 && $0=="END" {exit} NR>1 {print}'
 }
 
+# "START SIZE TYPE LABEL" as current_map writes it? The map on a stick and a
+# backup's map.txt are checked before use: bash would run commands hidden in a
+# "number", sfdisk would take more than a type, and the label is part of a file's name.
+map_entry_ok() {
+    [[ $1 =~ ^(0|[1-9][0-9]{0,11})$ && $2 =~ ^[1-9][0-9]{0,11}$ && $3 =~ ^[0-9a-fA-F]{1,2}$ &&
+        -n $4 && ${#4} -le 64 && $4 != */* && $4 != *[[:cntrl:]]* ]]
+}
+
 # Map entries that are no longer in the partition table (e.g. after re-flashing).
 missing_from_table() {
     local disk=$1 s z t l
     while read -r s z t l; do
         [[ -n $s ]] || continue
+        map_entry_ok "$s" "$z" "$t" "$l" || { echo "  (a damaged line in the stick's vault map, skipped)" >&2; continue; }
         partitions "$disk" | awk -v s="$s" '$1==s {f=1} END {exit !f}' || echo "$s $z $t $l"
     done < <(read_map "$disk")
 }
@@ -381,8 +393,8 @@ mount_data() {
     local dev=$1 u
     mkdir -p "$DATA_MNT"
     u=$(id -u "$(target_user)")
-    mount -o "uid=$u,gid=$(id -g "$(target_user)"),fmask=0077,dmask=0077" "$dev" "$DATA_MNT" 2>/dev/null ||
-        mount "$dev" "$DATA_MNT"
+    mount -o "$SAFE_MOUNT,uid=$u,gid=$(id -g "$(target_user)"),fmask=0077,dmask=0077" "$dev" "$DATA_MNT" 2>/dev/null ||
+        mount -o "$SAFE_MOUNT" "$dev" "$DATA_MNT"
 }
 
 # The Ventoy partition: Ventoy holds it, so mount it through our own
@@ -522,7 +534,7 @@ do_open() {
             die "Wrong passphrase, or $src is not a LUKS vault."
     fi
     mkdir -p "$mp"
-    if ! findmnt -n "$mp" >/dev/null 2>&1 && ! mount "/dev/mapper/$name" "$mp"; then
+    if ! findmnt -n "$mp" >/dev/null 2>&1 && ! mount -o "$SAFE_MOUNT" "/dev/mapper/$name" "$mp"; then
         # The passphrase was right, but there is no filesystem inside: most
         # likely a create-file/create-home that was stopped while formatting.
         rmdir "$mp" 2>/dev/null || true
@@ -570,7 +582,7 @@ format_vault() {
     local mp
     mp=$(mount_point "$src")
     mkdir -p "$mp"
-    mount "/dev/mapper/$name" "$mp"
+    mount -o "$SAFE_MOUNT" "/dev/mapper/$name" "$mp"
     chown "$(target_user):" "$mp"
     rmdir "$mp/lost+found" 2>/dev/null || true # see do_open
     sync
@@ -814,7 +826,7 @@ Only free space after the live system is used; nothing existing is erased." || e
             udevadm settle 2>/dev/null || true
             write_map "$disk"
             mkdir -p "$DATA_MNT"
-            mount -o "uid=$(id -u "$(target_user)"),gid=$(id -g "$(target_user)"),fmask=0077,dmask=0077" "$dev" "$DATA_MNT"
+            mount -o "$SAFE_MOUNT,uid=$(id -u "$(target_user)"),gid=$(id -g "$(target_user)"),fmask=0077,dmask=0077" "$dev" "$DATA_MNT"
         fi
         path="$DATA_MNT/$name"
     fi
@@ -916,7 +928,7 @@ password empty to start a fresh session instead." || exit 1
     printf '%s' "$pass" | cryptsetup open --key-file=- "$target" mos-home-new
     mkfs.ext4 -q -L home -m 0 /dev/mapper/mos-home-new
     mkdir -p /run/usb-vault/newhome
-    mount /dev/mapper/mos-home-new /run/usb-vault/newhome
+    mount -o "$SAFE_MOUNT" /dev/mapper/mos-home-new /run/usb-vault/newhome
     user=$(target_user)
     echo "Copying your current settings into it..."
     rsync -a --exclude .cache --exclude Vault --exclude 'Vault-*' "$(target_home)/" /run/usb-vault/newhome/ || true
@@ -1053,7 +1065,7 @@ cmd_restore() {
     [[ -f $src/map.txt ]] || die "$src does not look like a usb-vault backup (no map.txt)."
     disk=$(boot_disk)
     if is_ventoy; then
-        [[ -d $src/meccanicos.files ]] || die "Only file vaults can be restored onto a Ventoy stick (this backup has partitions)."
+        [[ -d $src/meccanicos.files && ! -L $src/meccanicos.files ]] || die "Only file vaults can be restored onto a Ventoy stick (this backup has partitions)."
         mount_data_partition >/dev/null || die "Cannot mount the Ventoy partition."
         confirm "Copy the vault files from $src into $(data_dir)?" || exit 1
         mkdir -p "$(data_dir)"
@@ -1063,16 +1075,37 @@ cmd_restore() {
     fi
     confirm "Restore the vaults from $src onto $disk?
 New partitions are created after the live system; nothing existing is erased." || exit 1
-    # Every copy there first: a missing or cut-short one is found before the stick changes.
-    local j=0 img files bad=()
+    # Everything checked first: a damaged map, a missing or cut-short copy, or too little
+    # room is found before the stick changes.
+    local j=0 img files bad=() left slots need want
+    read -r _ left < <(free_space "$disk")
+    slots=$((4 - $(partition_count "$disk")))
     while read -r s z t l; do
         [[ -n $s ]] || continue
+        map_entry_ok "$s" "$z" "$t" "$l" || die "$src/map.txt is damaged (line: ${s:0:20} …). Nothing was changed."
         j=$((j + 1))
-        img=$src/$j-$l.img
-        [[ -f $img ]] || img=$src/$l.img # a backup from before the numbers
-        if [[ -f $img ]] && (($(stat -c %s "$img") % 512 != 0 || $(stat -c %s "$img") == 0)); then
-            bad+=("$(basename "$img")")
+        img=$src/$j-$l.img files=$src/$j-$l.files
+        [[ -e $img || -e $files ]] || { img=$src/$l.img; files=$src/$l.files; } # a backup from before the numbers
+        [[ ! -L $img && ! -L $files ]] || die "$src: the copy of $l is a link, not a copy. Nothing was changed."
+        if [[ -f $img ]]; then
+            need=$(stat -c %s "$img")
+            if ((need % 512 != 0 || need == 0)); then
+                bad+=("$(basename "$img")")
+                continue
+            fi
+            want=$(((need / 512 + 2047) / 2048 * 2048)) # as written below
+            need=$want
+        elif [[ -d $files ]]; then
+            need=$(du -s --apparent-size -B512 "$files" | cut -f1)
+            want=$((z < left ? z : left)) # a smaller stick: the files only need to fit
+        else
+            continue
         fi
+        slots=$((slots - 1))
+        ((slots >= 0)) || die "$disk has too few free partition slots for this backup (4 in all, 2 are the live system). Nothing was changed."
+        ((left >= 2048 * 64 && need <= want && want <= left)) ||
+            die "$disk has too little free space for $l ($(human $((need * 512))) needed, $(human $((left * 512))) left). Nothing was changed."
+        left=$((left - want))
     done <"$src/map.txt"
     ((${#bad[@]} == 0)) || die "Damaged or cut-short copies in $src: ${bad[*]}. Nothing was changed."
     j=0
@@ -1082,7 +1115,7 @@ New partitions are created after the live system; nothing existing is erased." |
         img=$src/$j-$l.img files=$src/$j-$l.files
         [[ -e $img || -e $files ]] || { img=$src/$l.img; files=$src/$l.files; }
         if [[ -f $img ]]; then
-            local sectors=$(($(stat -c %s "$img") / 512))
+            local sectors=$((($(stat -c %s "$img") / 512 + 2047) / 2048 * 2048)) # whole MiB, never less than the copy
             dev=$(append_partition "$disk" "$sectors" "$t")
             echo "Writing $l to $dev..."
             dd if="$img" of="$dev" bs=4M status=progress conv=fsync
@@ -1091,7 +1124,7 @@ New partitions are created after the live system; nothing existing is erased." |
             mkfs.exfat -q -L "$l" "$dev" >/dev/null 2>&1 || mkfs.exfat -n "$l" "$dev" >/dev/null
             udevadm settle 2>/dev/null || true
             mkdir -p "$DATA_MNT"
-            mount "$dev" "$DATA_MNT"
+            mount -o "$SAFE_MOUNT" "$dev" "$DATA_MNT"
             rsync -a --info=progress2 "$files/" "$DATA_MNT/"
             umount "$DATA_MNT"
         else

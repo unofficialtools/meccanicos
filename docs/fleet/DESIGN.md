@@ -163,6 +163,12 @@ three at one instant).
 - **What the stick carries** is a settings file, the admins' public keys and a
   one-time key: no long-lived secret. The installer pins the server's key and
   shows the new computer's fingerprint for the admin to compare at `host add`.
+- **A computer isn't trusted** beyond itself: it can only report on jobs the
+  server has sent it, and what it may add to the database in a day is limited
+  (`host_mb_per_day`; past it, its logs wait on the computer until the next day,
+  and `audit` says so). It can still lie about what it did with a job.
+- **An unreadable repository** (a damaged disk, a crash while the newest main is
+  put in place) removes nobody: computers, keys and sessions stay as they were.
 - **Trust**: the server decides what every computer runs; whoever controls it
   (or the repository's admins) controls the fleet. Keep it physically safe and
   its disk encrypted. `audit` and git history say who did what.

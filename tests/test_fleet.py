@@ -181,6 +181,17 @@ class Passwords(unittest.TestCase):
         self.assertEqual(a.current_hashes(), {"lbianchi": h})  # kept: applied again later
 
 
+    def test_a_removed_person_does_not_come_back(self):
+        h, h2 = ("$y$j9T$" + "a" * 22 + "$" + c * 43 for c in "bc")
+        a = new_agent()
+        with patch.object(ag.pwd, "getpwnam", side_effect=KeyError):
+            a.apply_passwords({"lbianchi": h, "mrossi": h})
+            a.apply_passwords({"mrossi": h})  # the server removed lbianchi while mos-passwd waited
+            self.assertEqual(a.apply_passwords(changed=("lbianchi", h2)), ["lbianchi"])
+            self.assertEqual(a.apply_passwords(changed=("mrossi", h2)), [])
+        self.assertEqual(a.current_hashes(), {"mrossi": h2})
+
+
 class FakeSSH:
     """The server's end of a session: says one thing, then bye."""
 
@@ -265,6 +276,66 @@ class Server(unittest.TestCase):
         self.db.commit()
         self.assertEqual(sv.job_state(self.db.job(jid)), "running")
 
+    def test_a_job_not_sent_yet_can_not_be_acknowledged(self):
+        s = self.session()
+        jid = self.job()
+        s.handle({"t": "job-got", "id": jid})
+        s.handle({"t": "job-done", "id": jid, "code": 0})
+        self.db.commit()
+        self.assertEqual(sv.job_state(self.db.job(jid)), "queued")
+        self.assertEqual(self.jobs_sent(self.session()), [jid])
+
+    def test_a_computer_can_not_fill_the_database(self):
+        logs = {"t": "logs", "cursor": "c2", "entries": [{"time": 1, "msg": "x" * 4000}] * 200}
+        with patch.dict(sv.CFG, host_mb_per_day=1):
+            s = self.session()
+            s.handle({**logs, "cursor": "c1"})
+            for _ in range(3):
+                s.handle(logs)
+            s = self.session()  # connecting again doesn't start the day over
+            s.handle(logs)
+            s.handle({"t": "deploy", "state": "ok", "system": SYSTEM})
+        self.db.commit()
+        db = self.db
+        self.assertEqual(db(db.log.id > 0).count(), 200)
+        self.assertEqual(db.host(name="ws1").log_cursor, "c1")  # the rest is sent again later
+        self.assertEqual(db.host(name="ws1").current_system, SYSTEM)
+        self.assertEqual(db(db.audit.action == "over-quota").count(), 1)
+        db(db.quota.id > 0).update(day="2000-01-01")  # the next day
+        db.commit()
+        s.handle(logs)
+        self.assertEqual(s.io.sent[-1], {"t": "logs-ok", "cursor": "c2"})
+
+    def test_an_unreadable_repository_removes_nobody(self):
+        keys = {"admins": {"mrossi": ["k1"]}, "hosts": {"ws1": "k2"}, "enroll": {}}
+        with open(os.path.join(self.dir, "keys.json"), "w") as fh:
+            json.dump(keys, fh)
+        with patch.object(sv, "MAIN", os.path.join(self.dir, "main")), patch.object(sv, "main_repo", return_value=None), \
+                patch.object(sv, "heads", return_value={"main": "r"}), patch.object(sv, "warn"), \
+                patch.object(sv, "check_rev", return_value=SimpleNamespace(errors=["bad"])):
+            sv.refresh()
+            s = self.session()
+            self.assertTrue(s.tick())
+            self.assertEqual(s.io.sent, [])  # no bye
+        with open(os.path.join(self.dir, "keys.json")) as fh:
+            self.assertEqual(json.load(fh), keys)
+        self.db.commit()
+        self.assertTrue(self.db.host(name="ws1").in_repo)
+
+    def test_damaged_files_of_main_are_replaced(self):
+        main, good = os.path.join(self.dir, "main"), SimpleNamespace(errors=[], hosts={}, people={}, admins=dict)
+
+        def check_rev(rev, where):
+            os.makedirs(where)
+            open(os.path.join(where, "fleet.toml"), "w").close()
+            return good
+
+        os.makedirs(main)  # .rev is right (main_rev is patched), fleet.toml is gone
+        with patch.object(sv, "MAIN", main), patch.object(sv, "heads", return_value={"main": "r"}), \
+                patch.object(sv, "check_rev", check_rev), patch.object(sv, "main_repo", return_value=good):
+            sv.refresh()
+        self.assertTrue(os.path.exists(os.path.join(main, "fleet.toml")))
+
     def test_old_agents_get_a_job_once(self):
         jid = self.job()
         self.assertEqual(self.jobs_sent(self.session("2")), [jid])
@@ -334,6 +405,31 @@ class Server(unittest.TestCase):
             with self.assertRaises(sv.Fail):  # only a failed build is retried
                 admin.cmd_build_retry(SimpleNamespace(hosts=["ws1"]))
 
+
+
+class AdminSide(unittest.TestCase):
+    def test_init_takes_only_an_empty_folder(self):
+        from mos_fleet import admin
+        from mos_fleet.common import Fail
+        with tempfile.TemporaryDirectory() as d, patch.object(admin, "keyscan") as keyscan:
+            open(os.path.join(d, "secret.txt"), "w").close()
+            with self.assertRaises(Fail) as e:
+                admin.cmd_init(SimpleNamespace(dir=d, admin="mrossi"))
+            self.assertIn("isn't an empty folder", str(e.exception))
+            keyscan.assert_not_called()
+
+    def test_host_add_shows_the_files_before_asking(self):
+        from mos_fleet import admin
+        from mos_fleet.common import Fail
+        sent = {"used_on": "x", "host_key": "k", "facts": {"hostname": "a\x1b[2Jb"}, "profile": "p", "unlock": "tang",
+                "files": {"local.nix": "{ evil = 1; }\x1b[1A\n"}}
+        said = []
+        with patch.object(admin, "remote", return_value=json.dumps(sent)), patch.object(admin, "ssh_key"), \
+                patch.object(admin, "fingerprint", return_value="SHA256:x"), patch.object(admin, "say", said.append), \
+                patch("builtins.input", return_value="n"), self.assertRaises(Fail):
+            admin.host_add(SimpleNamespace(name="ws1", yes=False, force=False), SimpleNamespace(hosts={}))
+        self.assertIn("{ evil = 1; }?[1A", "\n".join(said))
+        self.assertNotIn("\x1b", "\n".join(said))
 
 
 class PostQuantumRecoveryKeys(unittest.TestCase):

@@ -14,6 +14,7 @@
 set -euo pipefail
 
 target=${1:?usage: $0 user@host [--dry-run|--remove]}
+[[ $target != -* ]] || { echo "not a user@host: $target" >&2; exit 2; } # ssh would take it as an option
 mode=${2:-switch}
 case $mode in
   switch | --dry-run | --remove) ;;
@@ -564,5 +565,5 @@ SH
   printf '%s' "${remote%%@MODULE@*}"
   printf '%s' "$module"
   printf '%s\n' "${remote#*@MODULE@}"
-} | ssh "$target" "bash -s -- $mode" ||
+} | ssh -- "$target" "bash -s -- $mode" ||
   { echo "failed; /etc/nixos/configuration.nix.pre-meccanicos on $target is the original" >&2; exit 1; }
